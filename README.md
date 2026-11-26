@@ -1,2 +1,37 @@
-# arraigo
-Arraigo · Tú decides quién eres. App de enfoque con pronóstico de Markov (PWA).
+# Arraigo · Tú decides quién eres
+
+App web instalable (PWA) para iPhone: pantalla completa, funciona sin conexión y guarda todo en el propio teléfono.
+
+## Instalar en el iPhone
+
+1. Publica esta carpeta en cualquier alojamiento con **HTTPS** (GitHub Pages, Netlify, Cloudflare Pages…). Safari solo instala apps web servidas por HTTPS.
+2. Abre la dirección en **Safari** (no en Chrome).
+3. Toca **Compartir** → **Agregar a pantalla de inicio** → **Agregar**.
+4. Abre Arraigo desde su ícono: se verá a pantalla completa, sin barra del navegador.
+5. La primera vez, permite el acceso a la **ubicación** para que el GPS detecte tus lugares.
+
+Después de la primera apertura, la interfaz queda guardada en el teléfono y abre sin internet.
+
+## Qué hace
+
+- **Configurar sesión (1 y 2):** etiqueta, duración (10–120 min), especie, lugar por GPS real (radio de 150 m) y hora de inicio automática.
+- **Pronóstico de Markov:** estados E (éxito), F (abandono) y R (más de 24 h sin sesiones), con el historial por etiqueta, duración, lugar y hora. Lugar y hora pesan 0,7 porque están relacionados.
+- **Sugerencias:** solo cambian la duración o el lugar, nunca la etiqueta: quien decides ser no se negocia.
+- **Plantar:** temporizador basado en la hora real, que sigue contando aunque cierres la app. Tienes 10 s para cancelar sin penalización. Si sales de Arraigo más de 10 s, el árbol se seca (iOS no permite distinguir entre cambiar de app y bloquear la pantalla; la app intenta mantener la pantalla encendida durante la sesión).
+- **Resultados:** cada sesión actualiza tu historial, tus monedas y tu matriz de transiciones.
+- **Bosque y estadísticas:** día, mes y año; grafo E/F/R por parámetro y matriz global.
+
+## Datos
+
+- Todo se guarda en el teléfono (almacenamiento local de Safari). No hay servidor ni cuentas.
+- Trae **datos de ejemplo** activados para que el pronóstico tenga sentido desde el primer día. Desactívalos en Menú → «Datos de ejemplo» para usar solo tu historial real.
+- Menú → «Borrar mi historial» reinicia tus sesiones.
+- Si borras los datos de Safari o desinstalas la app, el historial se pierde.
+
+## Actualizar la app
+
+Cambia `VERSION` en `sw.js` (por ejemplo `arraigo-v2`) cada vez que publiques cambios; así el teléfono descarga la versión nueva.
+
+## Archivos
+
+`index.html`, `styles.css`, `app.js` (interfaz y modelo), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).

@@ -1,0 +1,587 @@
+'use strict';
+/* Arraigo · Tú decides quién eres — app web instalable (PWA). Todo funciona en el dispositivo. */
+
+/* ───────── Modelo de Markov (fuente única) ───────── */
+const AR = (() => {
+  const M = 5, THRESHOLD = 0.6;
+  const W = { tag: 1, dur: 1, place: 0.7, hour: 0.7 };
+  const G = { E: [21, 30], F: [13, 29], R: [11, 20] };
+  const C = {
+    tag: {
+      Estudiando: { E: [15, 20], F: [4, 7], R: [5, 8] }, Aprendiendo: { E: [12, 15], F: [6, 9], R: [4, 6] },
+      Leyendo: { E: [14, 17], F: [5, 6], R: [5, 7] }, Negociando: { E: [6, 10], F: [1, 4], R: [2, 5] },
+      Entrenando: { E: [18, 20], F: [7, 8], R: [6, 7] }, Construyendo: { E: [9, 13], F: [3, 7], R: [3, 6] }
+    },
+    dur: { '25': { E: [20, 23], F: [14, 28], R: [7, 9] }, '45': { E: [16, 20], F: [5, 7], R: [5, 8] }, '60': { E: [13, 20], F: [1, 5], R: [3, 7] }, '90': { E: [5, 10], F: [0, 3], R: [1, 4] } },
+    place: { Biblioteca: { E: [19, 22], F: [4, 5], R: [6, 8] }, Oficina: { E: [12, 17], F: [3, 6], R: [3, 6] }, Escritorio: { E: [13, 17], F: [3, 5], R: [4, 6] }, 'Sofá': { E: [7, 13], F: [1, 6], R: [2, 7] } },
+    hour: { Madrugada: { E: [17, 20], F: [5, 6], R: [5, 6] }, 'Mañana': { E: [15, 19], F: [4, 6], R: [4, 6] }, Tarde: { E: [14, 19], F: [7, 9], R: [4, 7] }, Noche: { E: [8, 14], F: [2, 6], R: [2, 6] } }
+  };
+  const USAGE = {
+    Biblioteca: { Estudiando: 18, Leyendo: 11, Aprendiendo: 9, Construyendo: 4, Negociando: 1 },
+    Oficina: { Negociando: 14, Construyendo: 10, Aprendiendo: 6, Estudiando: 3, Leyendo: 2 },
+    Escritorio: { Construyendo: 12, Estudiando: 9, Aprendiendo: 7, Leyendo: 3, Negociando: 2 },
+    'Sofá': { Leyendo: 15, Aprendiendo: 5, Estudiando: 3, Construyendo: 1 }
+  };
+  const BASE = { coins: 1326, focusMin: 174, periods: { 'Día': [4, 2, 174], 'Mes': [128, 22, 4370], 'Año': [1411, 229, 50049] } };
+  let SEED = true;
+  const PARAMS = ['tag', 'dur', 'place', 'hour'];
+  const NAMES = { tag: 'Etiqueta', dur: 'Duración', place: 'Lugar', hour: 'Hora' };
+  const STATES = { E: 'éxito', F: 'sesión abandonada', R: 'reinicio (más de 24 h)' };
+  const DUR = { keys: ['25', '45', '60', '90'], label: { '25': '10–25 min', '45': '30–45 min', '60': '50–60 min', '90': '65–120 min' }, rep: { '25': 25, '45': 45, '60': 60, '90': 90 } };
+  const bucket = (d) => (d <= 25 ? '25' : d <= 45 ? '45' : d <= 60 ? '60' : '90');
+  const TAGS = Object.keys(C.tag), DEMO_PLACES = Object.keys(C.place), HOURS = Object.keys(C.hour);
+  const VERBS = { Estudiando: 'estudia', Aprendiendo: 'aprende', Leyendo: 'lee', Negociando: 'negocia', Entrenando: 'entrena', Construyendo: 'construye' };
+  const SPECIES = { Roble: '#6FCF7F', Ceiba: '#9FDDB0', 'Guayacán': '#F2C94C', 'Frailejón': '#C3D9A6' };
+  const lg = (p) => Math.log(p / (1 - p));
+  const key = (k, v) => (k === 'dur' ? bucket(v) : v);
+  const same = (k, a, b) => a != null && b != null && key(k, a) === key(k, b);
+  const counts = (k, v, s, hist) => {
+    if (v == null) return null;
+    const row = SEED && C[k] && C[k][key(k, v)];
+    let e = row ? row[s][0] : 0, n = row ? row[s][1] : 0;
+    (hist || []).forEach((h) => { if (h.from === s && same(k, h.sel[k], v)) { e += h.ok ? 1 : 0; n += 1; } });
+    return n ? [e, n] : null;
+  };
+  const global = (s, hist) => {
+    let [e, n] = SEED ? G[s] : [0, 0];
+    (hist || []).forEach((h) => { if (h.from === s) { e += h.ok ? 1 : 0; n += 1; } });
+    return [e, n];
+  };
+  const p0 = (s, hist) => { const [e, n] = global(s, hist); return (e + 2.5) / (n + 5); };
+  const pk = (k, v, s, hist) => { const c = counts(k, v, s, hist); if (!c) return null; return (c[0] + M * p0(s, hist)) / (c[1] + M); };
+  const forecast = (sel, s, hist) => {
+    const base = p0(s, hist);
+    let z = lg(base);
+    const contribs = PARAMS.map((k) => {
+      const p = pk(k, sel[k], s, hist), known = p != null;
+      const d = known ? W[k] * (lg(p) - lg(base)) : 0;
+      z += d;
+      return { k, name: NAMES[k], known, d, p };
+    });
+    return { P: 1 / (1 + Math.exp(-z)), contribs, base };
+  };
+  const suggest = (sel, s, hist, places) => {
+    const now = forecast(sel, s, hist).P, opts = [];
+    DUR.keys.forEach((dk) => places.forEach((pl) => {
+      const changes = [];
+      if (bucket(sel.dur) !== dk) changes.push({ k: 'dur', v: DUR.rep[dk], label: DUR.label[dk] });
+      if (sel.place !== pl) changes.push({ k: 'place', v: pl, label: pl });
+      if (!changes.length) return;
+      const P = forecast({ ...sel, dur: DUR.rep[dk], place: pl }, s, hist).P;
+      if (Math.round(P * 100) > Math.round(now * 100)) opts.push({ changes, P });
+    }));
+    if (!opts.length) return null;
+    const ok = opts.filter((o) => o.P >= THRESHOLD), pool = ok.length ? ok : opts;
+    const fewest = Math.min(...pool.map((o) => o.changes.length));
+    return pool.filter((o) => o.changes.length === fewest).sort((a, b) => b.P - a.P)[0];
+  };
+  const usage = (place, hist) => {
+    const u = { ...((SEED && USAGE[place]) || {}) };
+    (hist || []).forEach((h) => { if (place && h.sel.place === place && h.sel.tag) u[h.sel.tag] = (u[h.sel.tag] || 0) + 1; });
+    return u;
+  };
+  const coins = (dur) => Math.round(dur * 0.4);
+  const totals = (hist) => {
+    const ok = (hist || []).filter((h) => h.ok);
+    return { coins: (SEED ? BASE.coins : 0) + ok.reduce((a, h) => a + coins(h.sel.dur), 0), focusMin: (SEED ? BASE.focusMin : 0) + ok.reduce((a, h) => a + h.sel.dur, 0) };
+  };
+  return { THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, coins, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
+})();
+
+/* ───────── Almacenamiento local ───────── */
+const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', active: 'arraigo.active', result: 'arraigo.result', settings: 'arraigo.settings', places: 'arraigo.places' };
+const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+const DEFAULT_CFG = { tag: 'Estudiando', dur: 60, sp: 'Guayacán', place: 'Biblioteca', placeAuto: true, firstTag: null, customTags: [] };
+let cfg = { ...DEFAULT_CFG, ...read(K.cfg, {}) };
+let settings = { seed: true, installHidden: false, ...read(K.settings, {}) };
+let places = read(K.places, null) || AR.DEMO_PLACES.map((name) => ({ name }));
+AR.setSeed(settings.seed);
+const hist = () => read(K.hist, []);
+const saveCfg = (patch) => { cfg = { ...cfg, ...patch }; write(K.cfg, cfg); };
+const saveSettings = (patch) => { settings = { ...settings, ...patch }; write(K.settings, settings); AR.setSeed(settings.seed); };
+const savePlaces = (list) => { places = list; write(K.places, places); };
+const placeNames = () => places.map((p) => p.name);
+
+/* ───────── GPS real ───────── */
+const gps = { status: 'pending', lat: null, lng: null, acc: null, at: 0 };
+const RADIUS = 150;
+const meters = (a, b) => {
+  const R = 6371000, toR = (x) => (x * Math.PI) / 180;
+  const dLat = toR(b.lat - a.lat), dLng = toR(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+};
+const fmtDist = (m) => (m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km');
+function locate(force) {
+  if (!('geolocation' in navigator)) { gps.status = 'off'; return; }
+  if (!force && gps.status === 'ok' && Date.now() - gps.at < 120000) return;
+  if (gps.status !== 'ok') gps.status = 'pending';
+  navigator.geolocation.getCurrentPosition(
+    (p) => { Object.assign(gps, { status: 'ok', lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }); render(); },
+    () => { gps.status = 'off'; render(); },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+  );
+}
+function gpsMatch() {
+  if (gps.status !== 'ok') return null;
+  let best = null;
+  places.forEach((p) => {
+    if (p.lat == null) return;
+    const d = meters(gps, p);
+    if (d <= Math.max(RADIUS, gps.acc || 0) && (!best || d < best.d)) best = { name: p.name, d };
+  });
+  return best;
+}
+function activePlace() {
+  if (!cfg.placeAuto) return { place: cfg.place, label: 'Elegido: ' + cfg.place, manual: true };
+  if (gps.status === 'ok') {
+    const m = gpsMatch();
+    return m ? { place: m.name, label: 'GPS: ' + m.name + ' a ' + fmtDist(m.d) } : { place: null, label: 'GPS: lugar nuevo' };
+  }
+  if (gps.status === 'pending') return { place: cfg.place, label: 'Buscando ubicación…' };
+  return { place: cfg.place, label: 'Sin GPS · ' + (cfg.place || 'elige un lugar') };
+}
+
+/* ───────── Tiempo y estado de partida ───────── */
+const band = (d) => { const h = d.getHours(); return h >= 5 && h < 8 ? 'Madrugada' : h >= 8 && h < 12 ? 'Mañana' : h >= 12 && h < 18 ? 'Tarde' : 'Noche'; };
+const hhmm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const hm = (min) => Math.floor(min / 60) + 'h ' + String(min % 60).padStart(2, '0') + 'm';
+const pct = (p) => Math.round(p * 100);
+const startState = () => { const last = read(K.last, null); if (!last) return 'R'; return Date.now() - last.at > 24 * 3600 * 1000 ? 'R' : last.state; };
+
+/* ───────── Utilidades de interfaz ───────── */
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const I = {
+  menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h16"/></svg>',
+  back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+  clock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  coin: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#F4BE4F"/><circle cx="12" cy="12" r="5" fill="none" stroke="#8A6514" stroke-width="2"/></svg>',
+  pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  lock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>'
+};
+const chip = (label, on, act, arg, extra = '') => `<button class="chip ${on ? 'on' : ''} ${extra}" data-act="${act}" data-arg="${esc(arg)}" aria-pressed="${on}">${esc(label)}</button>`;
+const tree = (color, color2, size, label) => `<svg width="${size}" height="${size}" viewBox="0 0 220 220" role="img" aria-label="${esc(label)}"><rect x="0" y="128" width="220" height="92" fill="#1E3026"/><path d="M0 128 H220" stroke="#3B5A48" stroke-width="2"/><path d="M110 128 C108 150 96 162 80 176 M110 128 C112 152 126 164 142 180 M110 128 V196 M102 150 C92 156 84 152 74 160 M118 150 C130 158 140 152 150 160" stroke="#5E7F6B" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="105" y="84" width="10" height="44" rx="3" fill="#8A6A4A"/><circle cx="110" cy="72" r="30" fill="${color}"/><circle cx="88" cy="88" r="18" fill="${color}"/><circle cx="132" cy="88" r="18" fill="${color2}"/></svg>`;
+const identity = (tag, lead = ['Hoy decides quién eres', 'Hoy eres alguien que ', 'Hoy decides ser: ']) => {
+  const v = tag && AR.VERBS[tag];
+  return !tag ? esc(lead[0]) + '.' : v ? esc(lead[1]) + `<span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : esc(lead[2]) + `<span style="color:var(--ok);font-weight:600">${esc(tag)}</span>.`;
+};
+
+/* ───────── Estado de la sesión de configuración ───────── */
+const ui = { screen: 'c1', menu: false, creatingTag: false, creatingPlace: false, draft: '', showAll: false, confirmQuit: false, confirmClear: false, per: 'Mes', par: 'Lugar', val: 'Biblioteca', reason: null };
+
+function context() {
+  const h = hist(), from = startState(), ap = activePlace();
+  const u = ap.place ? AR.usage(ap.place, h) : {};
+  const first = !ap.place || Object.keys(u).length === 0;
+  const tag = first ? cfg.firstTag : cfg.tag;
+  const now = new Date();
+  const sel = { tag, dur: cfg.dur, place: ap.place, hour: band(now) };
+  const f = AR.forecast(sel, from, h);
+  return { h, from, ap, u, first, tag, sel, f, pct: pct(f.P), now, placeName: ap.place || 'Lugar nuevo' };
+}
+const allTags = () => [...AR.TAGS, ...(cfg.customTags || []).filter((t) => !AR.TAGS.includes(t))];
+
+/* ───────── Pantallas ───────── */
+function screenC1() {
+  const c = context(), tot = AR.totals(c.h);
+  const tags = allTags();
+  const order = c.first ? [...tags].sort((a, b) => a.localeCompare(b, 'es')) : [...tags].sort((a, b) => (c.u[b] || 0) - (c.u[a] || 0));
+  const chips = order.map((t) => chip(t, c.tag === t, 'pickTag', t)).join('');
+  const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const fromColor = c.from === 'E' ? 'var(--ok)' : c.from === 'F' ? 'var(--ko)' : 'var(--tx2)';
+  const color = AR.SPECIES[cfg.sp] || '#7DDB8B';
+  return `<section class="screen">
+  <div class="row" style="position:relative">
+    <button class="iconbtn" data-act="menu" aria-label="Menú" aria-expanded="${ui.menu}">${I.menu}</button>
+    <div class="grow"></div>
+    <div class="pill">${I.clock}${hm(tot.focusMin)}</div>
+    <div class="pill">${I.coin}${tot.coins}</div>
+    <div class="avatar" role="img" aria-label="Perfil">W</div>
+    ${ui.menu ? menuHtml() : ''}
+  </div>
+  ${!standalone && !settings.installHidden ? `<div class="banner">${I.share}<div class="grow">Instala Arraigo: en Safari toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>.</div><button class="iconbtn" style="width:32px;height:32px;border:none;background:transparent" data-act="hideInstall" aria-label="Cerrar aviso">×</button></div>` : ''}
+  <div class="col" style="gap:4px">
+    <div class="eyebrow">Arraigo · Configurar sesión · 1 de 2</div>
+    <h1 class="h1">Tú decides quién eres</h1>
+    <div style="font-size:15px;color:var(--tx2)">${identity(c.tag)}</div>
+  </div>
+  <div class="row" style="gap:18px">
+    <div style="flex-shrink:0;width:140px;height:140px;border-radius:50%;background:var(--s1);border:1px solid var(--line);overflow:hidden">${tree(color, cfg.sp === 'Guayacán' ? '#E7B93A' : color, 140, cfg.sp)}</div>
+    <div class="col" style="gap:4px;min-width:0"><div class="big-num" style="font-size:48px">${cfg.dur}:00</div><div class="muted" style="font-size:13px">${esc(cfg.sp)} · ${esc(c.tag || 'Sin etiqueta')}<br>${esc(c.placeName)}</div></div>
+  </div>
+  <div class="col" style="gap:8px">
+    <div class="row" style="justify-content:space-between"><span class="label">Etiqueta</span><span class="ctx">${I.pin}${esc(c.ap.label)}</span></div>
+    ${ui.creatingTag ? createRow('saveTag', 'Nombre de la nueva etiqueta', 'Ej.: Escribiendo') : c.first ? `
+    <div class="card dashed">
+      <div class="col" style="gap:2px"><span style="font-size:14px;font-weight:600">Primera vez en este lugar</span><span class="muted">Aún no hay historial aquí. ¿Qué vas a hacer?</span></div>
+      <div class="grid2"><button class="btn" data-act="startCreateTag">+ Crear etiqueta</button><button class="btn ghost" data-act="toggleAll" aria-expanded="${ui.showAll}">${ui.showAll ? 'Ocultar lista' : 'Usar una existente'}</button></div>
+    </div>
+    ${ui.showAll ? `<div class="scroller">${chips}</div>` : ''}` : `<div class="scroller">${chips}<button class="chip add" data-act="startCreateTag">+ Crear etiqueta</button></div>`}
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">
+      <div class="col" style="gap:4px"><div class="label">Pronóstico de Markov</div><div class="muted">Vienes de <span style="color:${fromColor};font-weight:600">${c.from} · ${AR.STATES[c.from]}</span></div></div>
+      <div style="text-align:right"><div class="big-num" style="font-size:40px;font-weight:700;color:${c.pct >= 60 ? 'var(--ok)' : 'var(--ko)'}">${c.pct}%</div><div class="muted" style="margin-top:4px">de éxito · ${100 - c.pct}% fracaso</div></div>
+    </div>
+    <div class="bar"><div style="width:${c.pct}%;background:${c.pct >= 60 ? 'var(--ok)' : 'var(--ko)'}"></div></div>
+    <div class="col" style="gap:4px">${c.f.contribs.map((x) => { const w = Math.min(Math.round(Math.abs(x.d) * 55), 60); return `<div class="contrib"><div style="color:var(--tx2)">${x.name}</div><div class="diverge"><div class="half" style="justify-content:flex-end"><div style="height:8px;border-radius:4px 0 0 4px;width:${x.d < 0 ? w : 0}px;background:var(--ko)"></div></div><div class="axis"></div><div class="half"><div style="height:8px;border-radius:0 4px 4px 0;width:${x.d > 0 ? w : 0}px;background:var(--ok)"></div></div></div><div class="v">${x.known ? pct(x.p) + '%' : 'sin historial'}</div></div>`; }).join('')}</div>
+    <div class="muted">Verde ayuda · naranja resta · umbral 60%${AR.seed() ? ' · incluye datos de ejemplo' : ''}</div>
+  </div>
+  <button class="btn big cta" data-act="go" data-arg="c2">Continuar</button>
+</section>`;
+}
+
+function menuHtml() {
+  return `<div class="menu" role="menu">
+    <button data-act="go" data-arg="forest" role="menuitem">Bosque y estadísticas</button>
+    <button data-act="toggleSeed" role="menuitem">Datos de ejemplo: ${settings.seed ? 'activados' : 'desactivados'}</button>
+    ${ui.confirmClear ? `<button data-act="clearHist" role="menuitem" style="color:var(--ko)">Confirmar: borrar mi historial</button>` : `<button data-act="askClear" role="menuitem">Borrar mi historial…</button>`}
+    <button data-act="relocate" role="menuitem">Volver a detectar ubicación</button>
+  </div>`;
+}
+
+function createRow(act, aria, ph) {
+  return `<form class="row" data-form="${act}" onsubmit="return false"><input class="input" id="draft" value="${esc(ui.draft)}" aria-label="${aria}" placeholder="${ph}" autocomplete="off" enterkeyhint="done"><button type="submit" class="btn" data-act="${act}">Guardar</button><button type="button" class="iconbtn" style="border-radius:999px;background:transparent;color:var(--mut)" data-act="cancelCreate" aria-label="Cancelar">×</button></form>`;
+}
+
+function screenC2() {
+  const c = context();
+  const sg = c.pct < 60 ? AR.suggest(c.sel, c.from, c.h, placeNames()) : null;
+  const showNew = cfg.placeAuto && gps.status === 'ok' && !c.ap.place;
+  const chips = placeNames().map((p) => chip(p, c.ap.place === p, 'pickPlace', p)).join('');
+  return `<section class="screen" style="gap:14px">
+  <div class="row" style="gap:12px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver al paso 1">${I.back}</button><div class="eyebrow">Configurar sesión · 2 de 2</div></div>
+  <div class="col" style="gap:8px">
+    <div class="row" style="justify-content:space-between"><span class="label">Duración</span><span style="font-size:13px"><strong id="durMin" style="color:var(--ok)">${cfg.dur} min</strong> · tramo <span id="durRange">${AR.DUR.label[AR.bucket(cfg.dur)]}</span></span></div>
+    <input type="range" id="dur" min="10" max="120" step="5" value="${cfg.dur}" aria-label="Duración de la sesión en minutos">
+    <div class="row muted" style="justify-content:space-between;font-size:11px"><span>10 min</span><span>Pasos de 5 min</span><span>120 min</span></div>
+  </div>
+  <div class="col" style="gap:8px">
+    <div class="label">Especie</div>
+    <div class="grid4">${Object.keys(AR.SPECIES).map((s) => `<button class="sp ${cfg.sp === s ? 'on' : ''}" data-act="pickSp" data-arg="${esc(s)}" aria-pressed="${cfg.sp === s}"><span class="dot" style="background:${AR.SPECIES[s]}"></span>${esc(s)}</button>`).join('')}</div>
+  </div>
+  <div class="col" style="gap:8px">
+    <div class="row" style="justify-content:space-between"><span class="label">Lugar</span><span class="ctx">${I.pin}${esc(c.ap.label)}</span></div>
+    ${ui.creatingPlace ? createRow('savePlace', 'Nombre del nuevo lugar', 'Ej.: Casa de mamá') : showNew ? `
+      <div class="card dashed"><div class="col" style="gap:2px"><span style="font-size:14px;font-weight:600">Lugar nuevo detectado</span><span class="muted">Aún no tiene nombre ni historial.</span></div><button class="btn" data-act="startCreatePlace">+ Crear lugar aquí</button></div>
+      <div class="muted">o elige uno guardado (se recordará esta ubicación):</div><div class="scroller">${chips}</div>` : `<div class="scroller">${chips}<button class="chip add" data-act="startCreatePlace">+ Crear lugar</button>${!cfg.placeAuto ? `<button class="chip add" data-act="useGps">Usar GPS</button>` : ''}</div>`}
+  </div>
+  <div class="card" style="flex-direction:row;align-items:center;gap:12px;border-radius:14px;padding:12px 14px">${I.clock.replace('width="14" height="14"', 'width="18" height="18"')}<div class="col grow" style="gap:2px"><span style="font-size:13px;font-weight:600">Hora de inicio: ${hhmm(c.now)} · ${band(c.now)}</span><span class="muted">Se registra sola al plantar</span></div></div>
+  ${sg ? `<div class="card warn"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">Pronóstico de <strong>${c.pct}%</strong>. Para subir a <strong>${pct(sg.P)}%</strong>, cambia ${sg.changes.map((x) => (x.k === 'dur' ? 'la duración a ' + x.label : 'el lugar a ' + esc(x.label))).join(' y ')}.</div><button class="btn warn" data-act="applyFix">Aplicar sugerencia</button></div>` : ''}
+  <button class="btn big cta" data-act="plant">${c.pct >= 60 ? 'Plantar · ' + c.pct + '% de éxito' : 'Plantar de todos modos'}</button>
+</section>`;
+}
+
+const GRACE = 10, AWAY = 10;
+function screenPlant() {
+  const a = read(K.active, null);
+  if (!a) return screenC1();
+  const total = a.sel.dur * 60, el = Math.min(total, Math.floor((Date.now() - a.startAt) / 1000)), left = total - el, prog = el / total;
+  const circ = 2 * Math.PI * 140, inGrace = el < GRACE;
+  const v = a.sel.tag && AR.VERBS[a.sel.tag];
+  return `<section class="screen" style="align-items:center;gap:16px">
+  <div class="row" style="width:100%;padding:10px 14px;border-radius:14px;background:var(--s1);border:1px solid var(--line)">${I.lock}<span style="font-size:13px;font-weight:600">Modo enfoque</span><span class="grow"></span><span class="muted">Salir más de ${AWAY} s seca el árbol</span></div>
+  <div class="row" style="flex-wrap:wrap;justify-content:center">
+    <span class="pill">${esc(a.sel.tag || 'Sin etiqueta')}</span><span class="pill">${esc(a.sel.placeName)}</span><span class="pill">${esc(a.sel.hour)}</span><span class="pill" style="background:var(--s2);color:${a.pct >= 60 ? 'var(--ok)' : 'var(--ko)'};font-weight:600">Pronóstico ${a.pct}%</span>
+  </div>
+  <svg width="280" height="280" viewBox="0 0 300 300" role="img" aria-label="Progreso de la sesión: ${Math.round(prog * 100)}%">
+    <circle cx="150" cy="150" r="140" fill="#16241C" stroke="#2B4235" stroke-width="8"/>
+    <circle cx="150" cy="150" r="140" fill="none" stroke="#7DDB8B" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(circ * prog).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 150 150)"/>
+    <defs><clipPath id="orb"><circle cx="150" cy="150" r="136"/></clipPath></defs><g clip-path="url(#orb)">
+    <rect x="10" y="176" width="280" height="120" fill="#1E3026"/><path d="M10 176 H290" stroke="#3B5A48" stroke-width="2"/>
+    <g opacity="${(0.25 + 0.75 * prog).toFixed(2)}"><path d="M150 176 C146 198 130 212 108 226 M150 176 C154 200 172 214 194 230 M150 176 V248 M140 202 C124 210 112 204 98 214 M160 202 C178 212 190 204 204 214" stroke="#5E7F6B" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>
+    <g transform="translate(150 176) scale(${(0.55 + 0.45 * prog).toFixed(3)}) translate(-150 -176)"><path d="M150 176 V120" stroke="#8A6A4A" stroke-width="6" stroke-linecap="round"/><path d="M150 136 C130 128 118 110 120 92 C138 96 150 112 150 136 Z" fill="#7DDB8B"/><path d="M150 124 C168 114 182 96 180 80 C160 84 150 100 150 124 Z" fill="#A6EBB0"/></g></g>
+  </svg>
+  <div class="big-num" style="font-size:64px" aria-label="Tiempo restante">${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}</div>
+  <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5;max-width:300px">${!a.sel.tag ? 'Cada minuto confirma quién decides ser.' : v ? `Cada minuto confirma que eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : `Cada minuto confirma que decides ser: <span style="color:var(--ok);font-weight:600">${esc(a.sel.tag)}</span>.`}</div>
+  <div class="col" style="width:100%;gap:10px;margin-top:auto">
+    ${inGrace ? `<button class="btn ghost big" data-act="cancelGrace">Cancelar sin penalización (${GRACE - el})</button>`
+      : ui.confirmQuit ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;color:#F5D9CF">¿Seguro? Si te rindes, el árbol se seca.</div><div class="grid2"><button class="btn ghost" data-act="keepGoing">Seguir enfocado</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="confirmQuit">Rendirme</button></div></div>`
+      : `<button class="btn danger big" data-act="askQuit">Rendirse (el árbol muere)</button>`}
+  </div>
+</section>`;
+}
+
+function resultData() {
+  const r = read(K.result, null);
+  if (!r) return null;
+  const all = hist(), before = all.slice(0, r.idx);
+  return { r, run: r.run, sel: r.run.sel, s: r.run.from, before };
+}
+function screenWin() {
+  const d = resultData();
+  if (!d) return screenC1();
+  const { sel, s, before } = d, coins = AR.coins(sel.dur), tot = AR.totals(before);
+  const row = (k, v, name) => { const c = AR.counts(k, v, s, before) || [0, 0]; return [name + ', desde ' + s, c[0] + '/' + c[1], (c[0] + 1) + '/' + (c[1] + 1)]; };
+  const [ge, gn] = AR.global(s, before);
+  const rows = [row('tag', sel.tag, sel.tag || 'Sin etiqueta'), row('place', sel.place, sel.placeName), [s === 'E' ? 'Continuidad P(E→E)' : s === 'F' ? 'Recuperación P(F→E)' : 'Reinicio P(R→E)', gn ? Math.round(100 * ge / gn) + '%' : '—', Math.round(100 * (ge + 1) / (gn + 1)) + '%']];
+  const color = AR.SPECIES[sel.sp] || '#7DDB8B', v = sel.tag && AR.VERBS[sel.tag];
+  return `<section class="screen">
+  <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ok)">Sesión completada · ${sel.dur} min</div><h1 class="h1" style="font-size:30px">Tu árbol echó raíces</h1></div>
+  <div style="align-self:center;width:200px;height:200px;border-radius:50%;background:var(--s1);border:1px solid var(--line);overflow:hidden">${tree(color, sel.sp === 'Guayacán' ? '#E7B93A' : color, 200, sel.sp + ' adulto con raíces')}</div>
+  <div class="row" style="justify-content:center;gap:10px;padding:12px;border-radius:16px;background:#2A2512;border:1px solid #5C4A1A">${I.coin.replace(/14/g, '26')}<span class="big-num" style="font-size:24px;font-weight:700;color:var(--coin)">+${coins} monedas</span><span style="font-size:13px;color:#D9C48F">Total ${tot.coins + coins}</span></div>
+  <div class="grid3">${[['Etiqueta', sel.tag || 'Sin etiqueta'], ['Lugar', sel.placeName], ['Inicio', d.r.startTime]].map(([a, b]) => `<div class="tile"><span>${a}</span><div style="font-size:14px;font-weight:600;margin-top:2px">${esc(b)}</div></div>`).join('')}</div>
+  <div class="card" style="border-radius:16px;padding:14px 16px">
+    <div class="row" style="justify-content:space-between"><span class="label">Tu grafo aprendió</span><span class="pill" style="padding:4px 10px;background:var(--s2);color:var(--ok);font-size:12px;font-weight:600">Nuevo estado: E</span></div>
+    <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${rows.map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ok);font-weight:600">→ ${c}</span>`).join('')}</div>
+  </div>
+  <div style="font-size:14px;color:var(--tx2);text-align:center;line-height:1.5">${v ? 'Eres alguien que ' + esc(v) + '. ' : sel.tag ? 'Decidiste ser: ' + esc(sel.tag) + '. ' : ''}Hoy lo demostraste durante ${sel.dur} minutos.</div>
+  <div class="grid2 cta"><button class="btn ghost big" data-act="go" data-arg="forest">Ver mi bosque</button><button class="btn big" data-act="newSession">Plantar otro</button></div>
+</section>`;
+}
+function screenLose() {
+  const d = resultData();
+  if (!d) return screenC1();
+  const { r, sel, s, before } = d, min = Math.floor(r.elapsed / 60000);
+  const row = (k, v, name) => { const c = AR.counts(k, v, s, before) || [0, 0]; return [name + ', desde ' + s, c[0] + '/' + c[1], c[0] + '/' + (c[1] + 1)]; };
+  const after = hist().slice(0, r.idx + 1);
+  const sg = AR.suggest(sel, 'F', after, placeNames()), P = sg ? sg.P : AR.forecast(sel, 'F', after).P;
+  const first = sg && sg.changes[0];
+  const reasons = ['Notificación', 'Cansancio', 'Interrupción', 'Otra app', 'Otro'];
+  return `<section class="screen">
+  <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ko)">Sesión abandonada · ${min < 1 ? 'menos de 1' : min} de ${sel.dur} min</div><h1 class="h1" style="font-size:30px">El árbol se secó</h1></div>
+  <div style="align-self:center;width:180px;height:180px;border-radius:50%;background:#1A1714;border:1px solid #3A302A;overflow:hidden"><svg width="180" height="180" viewBox="0 0 240 240" role="img" aria-label="Árbol seco con raíces cortas"><rect x="0" y="140" width="240" height="100" fill="#221D19"/><path d="M0 140 H240" stroke="#4A3D34" stroke-width="2"/><path d="M120 140 C116 152 106 160 94 166 M120 140 C124 154 134 160 146 166 M120 140 V172" stroke="#6E5A4C" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M120 140 V92 M120 112 L98 90 M120 104 L144 82 M98 90 L90 74 M144 82 L156 70 M120 92 L112 70" stroke="#7A6352" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div>
+  <div style="font-size:14px;color:var(--tx2);text-align:center;line-height:1.5">Queda en tu bosque como registro. Esta vez no hay monedas, pero sí información.</div>
+  <div class="col" style="gap:8px"><div class="label">¿Qué te sacó de la sesión?</div><div class="row" style="flex-wrap:wrap">${reasons.map((x) => chip(x, r.reason === x, 'pickReason', x, 'ko')).join('')}</div></div>
+  <div class="card" style="border-radius:16px;padding:14px 16px">
+    <div class="row" style="justify-content:space-between"><span class="label">Tu grafo aprendió</span><span class="pill" style="padding:4px 10px;background:#2A1F1A;color:var(--ko);font-size:12px;font-weight:600">Nuevo estado: F</span></div>
+    <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${[row('dur', sel.dur, AR.DUR.label[AR.bucket(sel.dur)]), row('place', sel.place, sel.placeName)].map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ko);font-weight:600">→ ${c}</span>`).join('')}</div>
+    <div style="font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line)">${sg ? 'Próxima sesión: si cambias ' + sg.changes.map((x) => (x.k === 'dur' ? 'la duración a ' + x.label : 'el lugar a ' + esc(x.label))).join(' y ') + ', tu pronóstico sube a ' : 'Próxima sesión: con la misma configuración, tu pronóstico es '}<strong style="color:${pct(P) >= 60 ? 'var(--ok)' : 'var(--ko)'}">${pct(P)}%</strong>.</div>
+  </div>
+  <div class="grid2 cta"><button class="btn ghost big" data-act="go" data-arg="forest">Ver mi bosque</button><button class="btn big" style="font-size:14px;padding:0 10px" data-act="retry">${!first ? 'Volver a intentar' : first.k === 'dur' ? 'Intentar ' + first.label : 'Intentar en ' + esc(first.label)}</button></div>
+</section>`;
+}
+
+function screenForest() {
+  const h = hist(), now = new Date();
+  const inPer = (t, per) => { const d = new Date(t); return per === 'Día' ? d.toDateString() === now.toDateString() : per === 'Mes' ? d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() : d.getFullYear() === now.getFullYear(); };
+  const ph = h.filter((x) => inPer(x.at, ui.per)), base = AR.seed() ? AR.BASE.periods[ui.per] : [0, 0, 0];
+  const v = base[0] + ph.filter((x) => x.ok).length, s = base[1] + ph.filter((x) => !x.ok).length, min = base[2] + ph.filter((x) => x.ok).reduce((a, x) => a + x.sel.dur, 0);
+  const total = 72, nd = v + s ? Math.round(total * s / (v + s)) : 0, nv = v + s ? total - nd : 0;
+  let cells = '';
+  for (let i = 0; i < total; i++) { const k = (i * 37) % total; const dead = k < nd, alive = !dead && k < nd + nv; cells += `<i><b style="width:${dead ? 10 : alive ? 14 + ((i * 7) % 3) * 2 : 6}px;height:${dead ? 10 : alive ? 14 + ((i * 7) % 3) * 2 : 6}px;background:${dead ? '#8C6B4F' : alive ? (i % 3 ? '#7DDB8B' : i % 5 ? '#5FB870' : '#F2C94C') : '#2B4235'}"></b></i>`; }
+  const PAR = { Etiqueta: 'tag', 'Duración': 'dur', Lugar: 'place', Hora: 'hour' }, k = PAR[ui.par];
+  const keys = k === 'tag' ? allTags() : k === 'dur' ? AR.DUR.keys : k === 'place' ? placeNames() : AR.HOURS;
+  const lab = (x) => (k === 'dur' ? AR.DUR.label[x] : x);
+  const val = keys.includes(ui.val) ? ui.val : keys[0];
+  const pr = (x, st) => { const p = AR.pk(k, k === 'dur' ? AR.DUR.rep[x] : x, st, h); return p == null ? null : pct(p); };
+  const f = (p) => (p == null ? '—' : p + '%'), cf = (p) => (p == null ? '—' : 100 - p + '%');
+  const ee = pr(val, 'E'), fe = pr(val, 'F'), re = pr(val, 'R');
+  let best = null, worst = null;
+  keys.forEach((x) => { const a = pr(x, 'E'), b = pr(x, 'F'); if (a != null && (best == null || a > pr(best, 'E'))) best = x; if (b != null && (worst == null || b < pr(worst, 'F'))) worst = x; });
+  const T = (x, y, a, c, txt) => `<text x="${x}" y="${y}" text-anchor="${a}" fill="${c}" font-size="13" font-weight="600" font-family="Inter">${txt}</text>`;
+  return `<section class="screen">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Bosque y estadísticas</h1></div>
+  <div class="tabs">${['Día', 'Mes', 'Año'].map((p) => `<button class="tab ${ui.per === p ? 'on' : ''}" data-act="per" data-arg="${p}" aria-pressed="${ui.per === p}">${p}</button>`).join('')}</div>
+  <div class="forest" role="img" aria-label="Bosque: ${v} árboles vivos y ${s} secos">${cells}</div>
+  <div class="tiles"><div class="tile"><b style="color:var(--ok)">${v.toLocaleString('es-CO')}</b><span>vivos</span></div><div class="tile"><b style="color:var(--ko)">${s}</b><span>secos</span></div><div class="tile"><b>${v + s ? Math.round(100 * v / (v + s)) : 0}%</b><span>éxito</span></div><div class="tile"><b>${ui.per === 'Año' ? Math.floor(min / 60) + 'h' : hm(min)}</b><span>enfoque</span></div></div>
+  <div class="col" style="gap:4px"><h2 class="h2" style="font-size:20px">Grafo de Markov por parámetro</h2><div class="muted" style="font-size:13px">Elige parámetro y valor · mismo modelo del pronóstico</div></div>
+  <div class="grid4" style="gap:6px">${Object.keys(PAR).map((p) => `<button class="chip ${ui.par === p ? 'on' : ''}" style="width:100%;padding:0;font-size:13px;border-radius:12px" data-act="par" data-arg="${p}">${p}</button>`).join('')}</div>
+  <div class="scroller">${keys.map((x) => chip(lab(x), val === x, 'val', x)).join('')}</div>
+  <div class="card" style="padding:12px 10px;align-items:center"><svg width="100%" viewBox="0 0 350 246" style="max-width:330px" role="img" aria-label="Transiciones de ${esc(lab(val))}">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round"/></marker></defs>
+    <path d="M64 82 C 50 30, 110 30, 96 82" fill="none" stroke="#7DDB8B" stroke-width="1.8" marker-end="url(#ah)"/><path d="M254 82 C 240 30, 300 30, 286 82" fill="none" stroke="#EE8A6B" stroke-width="1.8" marker-end="url(#ah)"/>
+    <line x1="114" y1="99" x2="234" y2="99" stroke="#EE8A6B" stroke-width="1.8" marker-end="url(#ah)"/><line x1="236" y1="121" x2="116" y2="121" stroke="#7DDB8B" stroke-width="1.8" marker-end="url(#ah)"/>
+    <line x1="154" y1="184" x2="106" y2="136" stroke="#7DDB8B" stroke-width="1.8" marker-end="url(#ah)"/><line x1="196" y1="184" x2="244" y2="136" stroke="#EE8A6B" stroke-width="1.8" marker-end="url(#ah)"/>
+    ${T(80, 22, 'middle', '#7DDB8B', f(ee))}${T(270, 22, 'middle', '#EE8A6B', cf(fe))}${T(175, 90, 'middle', '#EE8A6B', cf(ee))}${T(175, 142, 'middle', '#7DDB8B', f(fe))}${T(124, 176, 'end', '#7DDB8B', f(re))}${T(226, 176, 'start', '#EE8A6B', cf(re))}
+    <circle cx="80" cy="110" r="34" fill="#1E3026" stroke="#7DDB8B" stroke-width="1.5"/><circle cx="270" cy="110" r="34" fill="#2A1F1A" stroke="#EE8A6B" stroke-width="1.5"/><circle cx="175" cy="208" r="30" fill="#1E2621" stroke="#5E7F6B" stroke-width="1.5"/>
+    <text x="80" y="108" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">E</text><text x="80" y="125" text-anchor="middle" fill="#9FB5A7" font-size="11">éxito</text>
+    <text x="270" y="108" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">F</text><text x="270" y="125" text-anchor="middle" fill="#9FB5A7" font-size="11">fracaso</text>
+    <text x="175" y="206" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">R</text><text x="175" y="222" text-anchor="middle" fill="#9FB5A7" font-size="11">reinicio</text>
+  </svg></div>
+  <div class="card" style="padding:16px;gap:12px"><div class="row label" style="justify-content:space-between"><span>P(éxito) por ${ui.par.toLowerCase()}</span><span>desde E · desde F</span></div>
+    ${keys.map((x) => { const a = pr(x, 'E'), b = pr(x, 'F'); return `<div class="prow"><div style="font-weight:${x === val ? 600 : 400}">${esc(lab(x))}</div><div class="bar" style="height:10px"><div style="height:10px;width:${a || 0}%;background:${x === val ? '#7DDB8B' : '#5E7F6B'}"></div></div><div class="v">${f(a)} · ${f(b)}</div></div>`; }).join('')}
+  </div>
+  ${best != null ? `<div class="card" style="background:var(--s2);border:none;border-radius:16px;gap:6px"><div class="eyebrow" style="color:var(--ok)">Tu 20% que rinde</div><div style="font-size:14px;line-height:1.5">En ${ui.par.toLowerCase()}, <strong>${esc(lab(best))}</strong> es tu mejor valor (${pr(best, 'E')}% tras un éxito).${worst != null ? ` <strong>${esc(lab(worst))}</strong> es el más frágil: tras un fracaso solo llegas al ${pr(worst, 'F')}%.` : ''}</div></div>` : `<div class="muted">Aún no hay historial para este parámetro. Cada sesión que termines llenará este grafo.</div>`}
+  <div class="card" style="padding:16px"><div class="row label" style="justify-content:space-between"><span>Tu matriz global</span><span>éxito · fracaso · sesiones</span></div>
+    ${['E', 'F', 'R'].map((st) => { const [e, n] = AR.global(st, h); const p = n ? Math.round(100 * e / n) : null; return `<div class="prow"><div>Desde ${st}</div><div class="bar" style="height:10px;background:#4A3A33"><div style="height:10px;width:${p || 0}%;background:#7DDB8B"></div></div><div class="v">${p == null ? '—' : p + '% · ' + (100 - p) + '%'} · ${n}</div></div>`; }).join('')}
+    <div class="muted">Probabilidad de que la siguiente sesión termine en éxito según cómo terminó la anterior. Se actualiza con cada árbol.</div>
+  </div>
+</section>`;
+}
+
+/* ───────── Render y navegación ───────── */
+const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest };
+const app = document.getElementById('app');
+function render() {
+  const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
+  app.innerHTML = SCREENS[ui.screen]();
+  if (ui._lastScreen !== ui.screen) window.scrollTo(0, 0); else window.scrollTo(0, keepScroll);
+  ui._lastScreen = ui.screen;
+  const d = document.getElementById('draft');
+  if (d && (ui.creatingTag || ui.creatingPlace)) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
+}
+function go(screen) {
+  Object.assign(ui, { screen, menu: false, creatingTag: false, creatingPlace: false, showAll: false, confirmQuit: false, confirmClear: false, draft: '' });
+  if (screen === 'c1' || screen === 'c2') locate(false);
+  render();
+}
+
+/* ───────── Sesión en curso ───────── */
+let wakeLock = null, ticker = null;
+async function holdScreen() { try { if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { wakeLock = null; } }
+function releaseScreen() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+
+function plant() {
+  const c = context(), now = Date.now();
+  if (c.ap.place && gps.status === 'ok') attachCoords(c.ap.place);
+  const sel = { tag: c.tag, dur: cfg.dur, place: c.ap.place, hour: band(c.now), sp: cfg.sp, placeName: c.placeName };
+  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now) });
+  go('plant');
+  startTicker();
+  holdScreen();
+}
+function finish(ok, elapsedMs) {
+  const a = read(K.active, null);
+  if (!a) return;
+  const h = hist();
+  h.push({ at: Date.now(), from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs) });
+  write(K.hist, h);
+  write(K.last, { state: ok ? 'E' : 'F', at: Date.now() });
+  write(K.result, { idx: h.length - 1, run: a, ok, elapsed: elapsedMs, startTime: a.startTime, reason: null });
+  write(K.active, null);
+  stopTicker(); releaseScreen();
+  saveCfg({ placeAuto: true });
+  go(ok ? 'win' : 'lose');
+}
+function evaluate() {
+  const a = read(K.active, null);
+  if (!a) return false;
+  const now = Date.now(), end = a.startAt + a.sel.dur * 60000;
+  let away = a.hiddenAt || (now - a.seen > 15000 ? a.seen : null);
+  if (away != null) {
+    if (away >= end) { finish(true, a.sel.dur * 60000); return true; }
+    if (now - away > AWAY * 1000) {
+      if (away - a.startAt < GRACE * 1000) { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); return true; }
+      finish(false, away - a.startAt); return true;
+    }
+  }
+  if (now >= end) { finish(true, a.sel.dur * 60000); return true; }
+  write(K.active, { ...a, hiddenAt: null, seen: now });
+  return false;
+}
+function startTicker() {
+  stopTicker();
+  ticker = setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (evaluate()) return;
+    if (ui.screen === 'plant') render();
+  }, 1000);
+}
+function stopTicker() { if (ticker) clearInterval(ticker); ticker = null; }
+document.addEventListener('visibilitychange', () => {
+  const a = read(K.active, null);
+  if (document.visibilityState === 'hidden') {
+    if (a && !a.hiddenAt) write(K.active, { ...a, hiddenAt: Date.now() });
+  } else {
+    if (a) { if (!evaluate()) { holdScreen(); render(); } }
+    else if (ui.screen === 'c1' || ui.screen === 'c2') { locate(false); render(); }
+  }
+});
+window.addEventListener('pagehide', () => { const a = read(K.active, null); if (a && !a.hiddenAt) write(K.active, { ...a, hiddenAt: Date.now() }); });
+
+/* ───────── Acciones ───────── */
+function attachCoords(name) {
+  if (gps.status !== 'ok') return;
+  const list = places.map((p) => (p.name === name && p.lat == null ? { ...p, lat: gps.lat, lng: gps.lng } : p));
+  savePlaces(list);
+}
+const A = {
+  menu: () => { ui.menu = !ui.menu; ui.confirmClear = false; render(); },
+  go: (s) => go(s),
+  hideInstall: () => { saveSettings({ installHidden: true }); render(); },
+  toggleSeed: () => { saveSettings({ seed: !settings.seed }); render(); },
+  askClear: () => { ui.confirmClear = true; render(); },
+  clearHist: () => { write(K.hist, []); write(K.last, null); write(K.result, null); ui.menu = false; ui.confirmClear = false; render(); },
+  relocate: () => { ui.menu = false; saveCfg({ placeAuto: true }); locate(true); render(); },
+  pickTag: (t) => { saveCfg(context().first ? { firstTag: t } : { tag: t }); render(); },
+  startCreateTag: () => { ui.creatingTag = true; ui.draft = ''; render(); },
+  startCreatePlace: () => { ui.creatingPlace = true; ui.draft = ''; render(); },
+  cancelCreate: () => { ui.creatingTag = false; ui.creatingPlace = false; ui.draft = ''; render(); },
+  toggleAll: () => { ui.showAll = !ui.showAll; render(); },
+  saveTag: () => {
+    const name = (ui.draft || '').trim();
+    if (!name) return;
+    const custom = allTags().includes(name) ? cfg.customTags : [...cfg.customTags, name];
+    saveCfg({ customTags: custom, [context().first ? 'firstTag' : 'tag']: name });
+    ui.creatingTag = false; ui.draft = ''; render();
+  },
+  savePlace: () => {
+    const name = (ui.draft || '').trim();
+    if (!name) return;
+    const exists = placeNames().includes(name);
+    const coords = gps.status === 'ok' ? { lat: gps.lat, lng: gps.lng } : {};
+    savePlaces(exists ? places.map((p) => (p.name === name && p.lat == null ? { ...p, ...coords } : p)) : [...places, { name, ...coords }]);
+    saveCfg({ placeAuto: false, place: name });
+    ui.creatingPlace = false; ui.draft = ''; render();
+  },
+  pickPlace: (p) => { attachCoords(p); saveCfg({ place: p, placeAuto: false }); if (gps.status === 'ok' && gpsMatch() && gpsMatch().name === p) saveCfg({ placeAuto: true }); render(); },
+  useGps: () => { saveCfg({ placeAuto: true }); locate(true); render(); },
+  pickSp: (s) => { saveCfg({ sp: s }); render(); },
+  applyFix: () => {
+    const c = context(), sg = AR.suggest(c.sel, c.from, c.h, placeNames());
+    if (!sg) return;
+    const patch = {};
+    sg.changes.forEach((x) => { if (x.k === 'dur') patch.dur = x.v; else { patch.place = x.v; patch.placeAuto = false; } });
+    saveCfg(patch); render();
+  },
+  plant: () => plant(),
+  cancelGrace: () => { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); },
+  askQuit: () => { ui.confirmQuit = true; render(); },
+  keepGoing: () => { ui.confirmQuit = false; render(); },
+  confirmQuit: () => { const a = read(K.active, null); if (a) finish(false, Date.now() - a.startAt); },
+  pickReason: (x) => {
+    const r = read(K.result, null); if (!r) return;
+    write(K.result, { ...r, reason: x });
+    const h = hist(); if (h[r.idx]) { h[r.idx].reason = x; write(K.hist, h); }
+    render();
+  },
+  retry: () => {
+    const d = resultData();
+    if (d) {
+      const after = hist().slice(0, d.r.idx + 1), sg = AR.suggest(d.sel, 'F', after, placeNames());
+      if (sg) { const patch = {}; sg.changes.forEach((x) => { if (x.k === 'dur') patch.dur = x.v; else { patch.place = x.v; patch.placeAuto = false; } }); saveCfg(patch); }
+    }
+    go('c1');
+  },
+  newSession: () => go('c1'),
+  per: (p) => { ui.per = p; render(); },
+  par: (p) => { ui.par = p; ui.val = null; render(); },
+  val: (v) => { ui.val = v; render(); }
+};
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) { if (ui.menu && !e.target.closest('.menu')) { ui.menu = false; render(); } return; }
+  e.preventDefault();
+  const fn = A[el.dataset.act];
+  if (fn) fn(el.dataset.arg, el);
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'draft') ui.draft = e.target.value;
+  if (e.target.id === 'dur') {
+    cfg.dur = Number(e.target.value);
+    const m = document.getElementById('durMin'), r = document.getElementById('durRange');
+    if (m) m.textContent = cfg.dur + ' min';
+    if (r) r.textContent = AR.DUR.label[AR.bucket(cfg.dur)];
+  }
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'dur') { saveCfg({ dur: Number(e.target.value) }); render(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); (ui.creatingTag ? A.saveTag : A.savePlace)(); }
+  if (e.target.id === 'draft' && e.key === 'Escape') A.cancelCreate();
+});
+
+/* ───────── Arranque ───────── */
+(function boot() {
+  const a = read(K.active, null);
+  if (a) {
+    ui.screen = 'plant';
+    if (!evaluate()) { render(); startTicker(); holdScreen(); }
+  } else {
+    go('c1');
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
