@@ -256,6 +256,7 @@ function screenC1() {
 function menuHtml() {
   return `<div class="menu" role="menu">
     <button data-act="go" data-arg="forest" role="menuitem">Bosque y estadísticas</button>
+    <button data-act="go" data-arg="tags" role="menuitem">Editar etiquetas</button>
     <button data-act="importForest" role="menuitem">Importar historial de Forest (CSV)…</button>
     <button data-act="toggleSeed" role="menuitem">Datos de ejemplo: ${settings.seed ? 'activados' : 'desactivados'}</button>
     ${ui.confirmClear ? `<button data-act="clearHist" role="menuitem" style="color:var(--ko)">Confirmar: borrar mi historial</button>` : `<button data-act="askClear" role="menuitem">Borrar mi historial…</button>`}
@@ -424,7 +425,49 @@ function screenForest() {
 }
 
 /* ───────── Render y navegación ───────── */
-const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest };
+/* ───────── Editar etiquetas ───────── */
+function tagCounts() {
+  const n = {};
+  hist().forEach((h) => { if (h.sel.tag) n[h.sel.tag] = (n[h.sel.tag] || 0) + 1; });
+  (cfg.customTags || []).forEach((t) => { if (!(t in n)) n[t] = 0; });
+  return n;
+}
+function screenTags() {
+  const n = tagCounts(), list = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b, 'es'));
+  const seedOnly = AR.seed() ? AR.TAGS.filter((t) => !(t in n)) : [];
+  const row = (t) => {
+    if (ui.editTag === t) {
+      const target = (ui.draft || '').trim(), merge = target && target !== t && target in n;
+      return `<div class="card" style="gap:10px">
+        <form class="row" data-form="renameTag" onsubmit="return false"><input class="input" id="draft" value="${esc(ui.draft)}" aria-label="Nuevo nombre para ${esc(t)}" autocomplete="off" enterkeyhint="done"></form>
+        ${ui.tagError ? `<div class="muted" style="color:var(--ko)">${esc(ui.tagError)}</div>` : ''}
+        ${ui.confirmMerge && merge ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">«${esc(target)}» ya existe con ${n[target].toLocaleString('es-CO')} sesiones. Si continúas, las ${n[t].toLocaleString('es-CO')} sesiones de «${esc(t)}» se suman a ella y «${esc(t)}» desaparece.</div><div class="grid2"><button class="btn ghost" data-act="cancelRename">Cancelar</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="renameTag" data-arg="merge">Fusionar</button></div></div>`
+        : `<div class="grid2"><button class="btn ghost" data-act="cancelRename">Cancelar</button><button class="btn" data-act="renameTag">Guardar</button></div>`}
+      </div>`;
+    }
+    return `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="col grow" style="gap:2px;min-width:0"><span style="font-size:15px;overflow-wrap:anywhere">${esc(t)}</span><span class="muted">${n[t] === 1 ? '1 sesión' : n[t].toLocaleString('es-CO') + ' sesiones'}</span></div><button class="btn ghost" data-act="editTag" data-arg="${esc(t)}" aria-label="Editar ${esc(t)}">Editar</button></div>`;
+  };
+  return `<section class="screen">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Editar etiquetas</h1></div>
+  ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:32px;height:32px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
+  <div class="muted" style="font-size:13px">Al cambiar el nombre se corrige en todas tus sesiones, así la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, las dos se fusionan.</div>
+  <div class="col">${list.length ? list.map(row).join('') : '<div class="muted">Aún no tienes etiquetas propias ni sesiones registradas.</div>'}</div>
+  ${seedOnly.length ? `<div class="muted">Las etiquetas de ejemplo (${seedOnly.map(esc).join(', ')}) no se editan: desaparecen al desactivar los datos de ejemplo.</div>` : ''}
+</section>`;
+}
+function renameTag(from, to) {
+  const h = hist();
+  let changed = 0;
+  h.forEach((x) => { if (x.sel.tag === from) { x.sel.tag = to; changed++; } });
+  write(K.hist, h);
+  const custom = [...new Set((cfg.customTags || []).map((t) => (t === from ? to : t)))];
+  saveCfg({ customTags: custom, tag: cfg.tag === from ? to : cfg.tag, firstTag: cfg.firstTag === from ? to : cfg.firstTag });
+  const a = read(K.active, null); if (a && a.sel.tag === from) write(K.active, { ...a, sel: { ...a.sel, tag: to } });
+  const r = read(K.result, null); if (r && r.run && r.run.sel.tag === from) write(K.result, { ...r, run: { ...r.run, sel: { ...r.run.sel, tag: to } } });
+  return changed;
+}
+
+const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags };
 const app = document.getElementById('app');
 function render() {
   const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
@@ -432,10 +475,11 @@ function render() {
   if (ui._lastScreen !== ui.screen) window.scrollTo(0, 0); else window.scrollTo(0, keepScroll);
   ui._lastScreen = ui.screen;
   const d = document.getElementById('draft');
-  if (d && (ui.creatingTag || ui.creatingPlace)) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
+  if (d && (ui.creatingTag || ui.creatingPlace || ui.editTag)) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
 }
 function go(screen) {
-  Object.assign(ui, { screen, menu: false, creatingTag: false, creatingPlace: false, showAll: false, confirmQuit: false, confirmClear: false, draft: '' });
+  if (ui.screen === 'tags' && screen !== 'tags') ui.notice = '';
+  Object.assign(ui, { screen, menu: false, creatingTag: false, creatingPlace: false, showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '' });
   if (screen === 'c1' || screen === 'c2') locate(false);
   render();
 }
@@ -593,6 +637,20 @@ const A = {
   toggleSeed: () => { saveSettings({ seed: !settings.seed }); fixTag(); render(); },
   importForest: () => { ui.menu = false; render(); pickFile(); },
   hideNotice: () => { ui.notice = ''; render(); },
+  editTag: (t) => { Object.assign(ui, { editTag: t, draft: t, confirmMerge: false, tagError: '' }); render(); },
+  cancelRename: () => { Object.assign(ui, { editTag: null, draft: '', confirmMerge: false, tagError: '' }); render(); },
+  renameTag: (mode) => {
+    const from = ui.editTag, to = (ui.draft || '').trim();
+    if (!from) return;
+    if (!to) { ui.tagError = 'Escribe un nombre.'; render(); return; }
+    if (to === from) { A.cancelRename(); return; }
+    const n = tagCounts();
+    if (to in n && mode !== 'merge') { ui.confirmMerge = true; ui.tagError = ''; render(); return; }
+    const changed = renameTag(from, to);
+    ui.notice = (to in n ? 'Fusioné' : 'Renombré') + ` «${esc(from)}» → «${esc(to)}» en ${changed.toLocaleString('es-CO')} ${changed === 1 ? 'sesión' : 'sesiones'}.`;
+    Object.assign(ui, { editTag: null, draft: '', confirmMerge: false, tagError: '' });
+    render();
+  },
   askClear: () => { ui.confirmClear = true; render(); },
   clearHist: () => { write(K.hist, []); write(K.last, null); write(K.result, null); ui.menu = false; ui.confirmClear = false; render(); },
   relocate: () => { ui.menu = false; saveCfg({ placeAuto: true }); locate(true); render(); },
@@ -659,7 +717,7 @@ document.addEventListener('click', (e) => {
   if (fn) fn(el.dataset.arg, el);
 });
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'draft') ui.draft = e.target.value;
+  if (e.target.id === 'draft') { ui.draft = e.target.value; if (ui.confirmMerge) { ui.confirmMerge = false; render(); } }
   if (e.target.id === 'dur') {
     cfg.dur = Number(e.target.value);
     const m = document.getElementById('durMin'), r = document.getElementById('durRange');
@@ -669,8 +727,8 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'dur') { saveCfg({ dur: Number(e.target.value) }); render(); } });
 document.addEventListener('keydown', (e) => {
-  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); (ui.creatingTag ? A.saveTag : A.savePlace)(); }
-  if (e.target.id === 'draft' && e.key === 'Escape') A.cancelCreate();
+  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else (ui.creatingTag ? A.saveTag : A.savePlace)(); }
+  if (e.target.id === 'draft' && e.key === 'Escape') { if (ui.editTag) A.cancelRename(); else A.cancelCreate(); }
 });
 
 /* ───────── Arranque ───────── */
