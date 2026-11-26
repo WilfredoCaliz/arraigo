@@ -21,6 +21,10 @@ Después de la primera apertura, la interfaz queda guardada en el teléfono y ab
 - **Resultados:** cada sesión actualiza tu historial, tus monedas y tu matriz de transiciones.
 - **Bosque y estadísticas:** día, mes y año; grafo E/F/R por parámetro y matriz global.
 
+## Importar historial de Forest
+
+Menú → «Importar historial de Forest (CSV)…» y elige el archivo exportado desde Forest (guárdalo antes en la app Archivos o en iCloud Drive). Las etiquetas se cargan tal como están en Forest, con sus emojis. Cada sesión se convierte en una transición E, F o R según cómo terminó la anterior y el tiempo entre ellas. Forest no guarda la ubicación ni la duración planeada de las sesiones abandonadas; esa duración se estima con la duración más usada para esa etiqueta. Importar dos veces el mismo archivo no duplica sesiones. Al importar se desactivan los datos de ejemplo.
+
 ## Datos
 
 - Todo se guarda en el teléfono (almacenamiento local de Safari). No hay servidor ni cuentas.

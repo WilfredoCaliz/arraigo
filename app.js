@@ -32,6 +32,17 @@ const AR = (() => {
   const TAGS = Object.keys(C.tag), DEMO_PLACES = Object.keys(C.place), HOURS = Object.keys(C.hour);
   const VERBS = { Estudiando: 'estudia', Aprendiendo: 'aprende', Leyendo: 'lee', Negociando: 'negocia', Entrenando: 'entrena', Construyendo: 'construye' };
   const SPECIES = { Roble: '#6FCF7F', Ceiba: '#9FDDB0', 'Guayacán': '#F2C94C', 'Frailejón': '#C3D9A6' };
+  const bare = (tag) => String(tag || '').replace(/^[^\p{L}]+/u, '').trim();
+  const verbOf = (tag) => {
+    const w = bare(tag);
+    if (!w) return null;
+    if (VERBS[w]) return VERBS[w];
+    const l = w.toLowerCase();
+    if (/yendo$/.test(l)) { const st = l.slice(0, -5); return st.endsWith('u') ? st + 'ye' : st + 'e'; }
+    if (/iendo$/.test(l)) return l.slice(0, -5) + 'e';
+    if (/ando$/.test(l)) return l.slice(0, -4) + 'a';
+    return null;
+  };
   const lg = (p) => Math.log(p / (1 - p));
   const key = (k, v) => (k === 'dur' ? bucket(v) : v);
   const same = (k, a, b) => a != null && b != null && key(k, a) === key(k, b);
@@ -82,10 +93,13 @@ const AR = (() => {
   };
   const coins = (dur) => Math.round(dur * 0.4);
   const totals = (hist) => {
-    const ok = (hist || []).filter((h) => h.ok);
-    return { coins: (SEED ? BASE.coins : 0) + ok.reduce((a, h) => a + coins(h.sel.dur), 0), focusMin: (SEED ? BASE.focusMin : 0) + ok.reduce((a, h) => a + h.sel.dur, 0) };
+    const ok = (hist || []).filter((h) => h.ok), today = new Date().toDateString();
+    return {
+      coins: (SEED ? BASE.coins : 0) + ok.filter((h) => h.src !== 'forest').reduce((a, h) => a + coins(h.sel.dur), 0),
+      focusMin: (SEED ? BASE.focusMin : 0) + ok.filter((h) => new Date(h.at).toDateString() === today).reduce((a, h) => a + (h.sel.dur || 0), 0)
+    };
   };
-  return { THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, coins, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
+  return { verbOf, bare, THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, coins, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
 })();
 
 /* ───────── Almacenamiento local ───────── */
@@ -165,12 +179,12 @@ const I = {
 const chip = (label, on, act, arg, extra = '') => `<button class="chip ${on ? 'on' : ''} ${extra}" data-act="${act}" data-arg="${esc(arg)}" aria-pressed="${on}">${esc(label)}</button>`;
 const tree = (color, color2, size, label) => `<svg width="${size}" height="${size}" viewBox="0 0 220 220" role="img" aria-label="${esc(label)}"><rect x="0" y="128" width="220" height="92" fill="#1E3026"/><path d="M0 128 H220" stroke="#3B5A48" stroke-width="2"/><path d="M110 128 C108 150 96 162 80 176 M110 128 C112 152 126 164 142 180 M110 128 V196 M102 150 C92 156 84 152 74 160 M118 150 C130 158 140 152 150 160" stroke="#5E7F6B" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="105" y="84" width="10" height="44" rx="3" fill="#8A6A4A"/><circle cx="110" cy="72" r="30" fill="${color}"/><circle cx="88" cy="88" r="18" fill="${color}"/><circle cx="132" cy="88" r="18" fill="${color2}"/></svg>`;
 const identity = (tag, lead = ['Hoy decides quién eres', 'Hoy eres alguien que ', 'Hoy decides ser: ']) => {
-  const v = tag && AR.VERBS[tag];
+  const v = tag && AR.verbOf(tag);
   return !tag ? esc(lead[0]) + '.' : v ? esc(lead[1]) + `<span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : esc(lead[2]) + `<span style="color:var(--ok);font-weight:600">${esc(tag)}</span>.`;
 };
 
 /* ───────── Estado de la sesión de configuración ───────── */
-const ui = { screen: 'c1', menu: false, creatingTag: false, creatingPlace: false, draft: '', showAll: false, confirmQuit: false, confirmClear: false, per: 'Mes', par: 'Lugar', val: 'Biblioteca', reason: null };
+const ui = { screen: 'c1', menu: false, creatingTag: false, creatingPlace: false, draft: '', showAll: false, confirmQuit: false, confirmClear: false, per: 'Mes', par: 'Lugar', val: 'Biblioteca', reason: null, notice: '' };
 
 function context() {
   const h = hist(), from = startState(), ap = activePlace();
@@ -182,7 +196,11 @@ function context() {
   const f = AR.forecast(sel, from, h);
   return { h, from, ap, u, first, tag, sel, f, pct: pct(f.P), now, placeName: ap.place || 'Lugar nuevo' };
 }
-const allTags = () => [...AR.TAGS, ...(cfg.customTags || []).filter((t) => !AR.TAGS.includes(t))];
+const allTags = () => {
+  const seen = new Set(), out = [];
+  [...(AR.seed() ? AR.TAGS : []), ...hist().map((h) => h.sel.tag), ...(cfg.customTags || [])].forEach((t) => { if (t && !seen.has(t)) { seen.add(t); out.push(t); } });
+  return out;
+};
 
 /* ───────── Pantallas ───────── */
 function screenC1() {
@@ -202,6 +220,7 @@ function screenC1() {
     <div class="avatar" role="img" aria-label="Perfil">W</div>
     ${ui.menu ? menuHtml() : ''}
   </div>
+  ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:32px;height:32px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
   ${!standalone && !settings.installHidden ? `<div class="banner">${I.share}<div class="grow">Instala Arraigo: en Safari toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>.</div><button class="iconbtn" style="width:32px;height:32px;border:none;background:transparent" data-act="hideInstall" aria-label="Cerrar aviso">×</button></div>` : ''}
   <div class="col" style="gap:4px">
     <div class="eyebrow">Arraigo · Configurar sesión · 1 de 2</div>
@@ -237,6 +256,7 @@ function screenC1() {
 function menuHtml() {
   return `<div class="menu" role="menu">
     <button data-act="go" data-arg="forest" role="menuitem">Bosque y estadísticas</button>
+    <button data-act="importForest" role="menuitem">Importar historial de Forest (CSV)…</button>
     <button data-act="toggleSeed" role="menuitem">Datos de ejemplo: ${settings.seed ? 'activados' : 'desactivados'}</button>
     ${ui.confirmClear ? `<button data-act="clearHist" role="menuitem" style="color:var(--ko)">Confirmar: borrar mi historial</button>` : `<button data-act="askClear" role="menuitem">Borrar mi historial…</button>`}
     <button data-act="relocate" role="menuitem">Volver a detectar ubicación</button>
@@ -281,7 +301,7 @@ function screenPlant() {
   if (!a) return screenC1();
   const total = a.sel.dur * 60, el = Math.min(total, Math.floor((Date.now() - a.startAt) / 1000)), left = total - el, prog = el / total;
   const circ = 2 * Math.PI * 140, inGrace = el < GRACE;
-  const v = a.sel.tag && AR.VERBS[a.sel.tag];
+  const v = a.sel.tag && AR.verbOf(a.sel.tag);
   return `<section class="screen" style="align-items:center;gap:16px">
   <div class="row" style="width:100%;padding:10px 14px;border-radius:14px;background:var(--s1);border:1px solid var(--line)">${I.lock}<span style="font-size:13px;font-weight:600">Modo enfoque</span><span class="grow"></span><span class="muted">Salir más de ${AWAY} s seca el árbol</span></div>
   <div class="row" style="flex-wrap:wrap;justify-content:center">
@@ -318,7 +338,7 @@ function screenWin() {
   const row = (k, v, name) => { const c = AR.counts(k, v, s, before) || [0, 0]; return [name + ', desde ' + s, c[0] + '/' + c[1], (c[0] + 1) + '/' + (c[1] + 1)]; };
   const [ge, gn] = AR.global(s, before);
   const rows = [row('tag', sel.tag, sel.tag || 'Sin etiqueta'), row('place', sel.place, sel.placeName), [s === 'E' ? 'Continuidad P(E→E)' : s === 'F' ? 'Recuperación P(F→E)' : 'Reinicio P(R→E)', gn ? Math.round(100 * ge / gn) + '%' : '—', Math.round(100 * (ge + 1) / (gn + 1)) + '%']];
-  const color = AR.SPECIES[sel.sp] || '#7DDB8B', v = sel.tag && AR.VERBS[sel.tag];
+  const color = AR.SPECIES[sel.sp] || '#7DDB8B', v = sel.tag && AR.verbOf(sel.tag);
   return `<section class="screen">
   <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ok)">Sesión completada · ${sel.dur} min</div><h1 class="h1" style="font-size:30px">Tu árbol echó raíces</h1></div>
   <div style="align-self:center;width:200px;height:200px;border-radius:50%;background:var(--s1);border:1px solid var(--line);overflow:hidden">${tree(color, sel.sp === 'Guayacán' ? '#E7B93A' : color, 200, sel.sp + ' adulto con raíces')}</div>
@@ -483,6 +503,83 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => { const a = read(K.active, null); if (a && !a.hiddenAt) write(K.active, { ...a, hiddenAt: Date.now() }); });
 
+/* ───────── Importar historial de Forest ───────── */
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c !== ''));
+}
+const parseTime = (s) => { const t = Date.parse(String(s).trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2')); return isNaN(t) ? null : t; };
+function forestEntries(text) {
+  const rows = parseCsv(text.replace(/^\uFEFF/, ''));
+  if (!rows.length) throw new Error('El archivo está vacío.');
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const col = (n) => head.indexOf(n);
+  const iS = col('start time'), iE = col('end time'), iT = col('tag'), iTree = col('tree type'), iOk = col('is success'), iN = col('note');
+  if (iS < 0 || iE < 0 || iT < 0 || iOk < 0) throw new Error('No parece una exportación de Forest: faltan columnas (Start Time, End Time, Tag, Is Success).');
+  const raw = rows.slice(1).map((r) => ({ start: parseTime(r[iS]), end: parseTime(r[iE]), tag: (r[iT] || '').trim() || null, tree: iTree >= 0 ? r[iTree] : '', ok: String(r[iOk]).trim().toLowerCase() === 'true', note: iN >= 0 ? r[iN] : '' }))
+    .filter((x) => x.start && x.end && x.end >= x.start).sort((a, b) => a.start - b.start);
+  const typical = {};
+  raw.forEach((x) => { if (x.ok) { const d = Math.round((x.end - x.start) / 60000); (typical[x.tag] = typical[x.tag] || {})[d] = ((typical[x.tag] || {})[d] || 0) + 1; } });
+  const planned = (x) => {
+    const el = (x.end - x.start) / 60000;
+    if (x.ok) return { dur: Math.max(1, Math.round(el)), est: false };
+    const opts = Object.entries(typical[x.tag] || {}).map(([d, n]) => [Number(d), n]).filter(([d]) => d >= el).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    return { dur: opts.length ? opts[0][0] : Math.min(120, Math.max(10, Math.ceil(el / 5) * 5)), est: true };
+  };
+  return raw.map((x) => { const p = planned(x); return { at: x.end, start: x.start, from: null, sel: { tag: x.tag, dur: p.dur, place: null, placeName: 'Sin ubicación', hour: band(new Date(x.start)), sp: x.tree }, ok: x.ok, elapsed: x.end - x.start, src: 'forest', durEst: p.est, note: x.note || undefined }; });
+}
+function recomputeFrom(list) {
+  let prev = null;
+  list.forEach((h) => {
+    const start = h.start || (h.at - (h.elapsed || 0));
+    if (h.src === 'forest') h.from = !prev ? 'R' : start - prev.at > 24 * 3600 * 1000 ? 'R' : prev.ok ? 'E' : 'F';
+    prev = h;
+  });
+  return list;
+}
+function fixTag() {
+  const tags = allTags();
+  if (cfg.tag && tags.includes(cfg.tag)) return;
+  const freq = {}; hist().forEach((h) => { if (h.sel.tag) freq[h.sel.tag] = (freq[h.sel.tag] || 0) + 1; });
+  const top = Object.keys(freq).sort((a, b) => freq[b] - freq[a])[0] || tags[0] || null;
+  saveCfg({ tag: top });
+}
+function pickFile() {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.csv,text/csv,text/plain';
+  inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) f.text().then(importForestText).catch((e) => { ui.notice = 'No pude leer el archivo: ' + esc(e.message); render(); }); });
+  inp.click();
+}
+function importForestText(text) {
+  try {
+    const incoming = forestEntries(text);
+    const current = hist(), keys = new Set(current.filter((h) => h.src === 'forest').map((h) => h.start));
+    const fresh = incoming.filter((h) => !keys.has(h.start));
+    const merged = recomputeFrom([...current, ...fresh].sort((a, b) => (a.start || a.at) - (b.start || b.at)));
+    write(K.hist, merged);
+    const lastE = merged[merged.length - 1];
+    const prevLast = read(K.last, null);
+    if (lastE && (!prevLast || lastE.at > prevLast.at)) write(K.last, { state: lastE.ok ? 'E' : 'F', at: lastE.at });
+    if (fresh.length) saveSettings({ seed: false });
+    fixTag();
+    const ok = fresh.filter((h) => h.ok).length, est = fresh.filter((h) => h.durEst).length;
+    const first = fresh.length ? new Date(fresh[0].start).toLocaleDateString('es-CO', { month: 'short', year: 'numeric' }) : '';
+    ui.notice = fresh.length
+      ? `Importé <b>${fresh.length.toLocaleString('es-CO')}</b> sesiones de Forest desde ${first}: ${ok.toLocaleString('es-CO')} completadas y ${(fresh.length - ok).toLocaleString('es-CO')} abandonadas. Desactivé los datos de ejemplo. Forest no guarda ubicación ni la duración planeada de los abandonos (la estimé en ${est}).`
+      : 'Ese historial ya estaba importado: no agregué sesiones repetidas.';
+  } catch (e) { ui.notice = 'No pude importar el archivo: ' + esc(e.message); }
+  go('c1');
+}
+
 /* ───────── Acciones ───────── */
 function attachCoords(name) {
   if (gps.status !== 'ok') return;
@@ -493,7 +590,9 @@ const A = {
   menu: () => { ui.menu = !ui.menu; ui.confirmClear = false; render(); },
   go: (s) => go(s),
   hideInstall: () => { saveSettings({ installHidden: true }); render(); },
-  toggleSeed: () => { saveSettings({ seed: !settings.seed }); render(); },
+  toggleSeed: () => { saveSettings({ seed: !settings.seed }); fixTag(); render(); },
+  importForest: () => { ui.menu = false; render(); pickFile(); },
+  hideNotice: () => { ui.notice = ''; render(); },
   askClear: () => { ui.confirmClear = true; render(); },
   clearHist: () => { write(K.hist, []); write(K.last, null); write(K.result, null); ui.menu = false; ui.confirmClear = false; render(); },
   relocate: () => { ui.menu = false; saveCfg({ placeAuto: true }); locate(true); render(); },
