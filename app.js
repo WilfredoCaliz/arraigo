@@ -107,7 +107,7 @@ const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', acti
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
-const DEFAULT_CFG = { tag: 'Estudiando', dur: 60, sp: 'Guayacán', place: 'Biblioteca', placeAuto: true, firstTag: null, customTags: [] };
+const DEFAULT_CFG = { tag: 'Estudiando', dur: 60, sp: 'Guayacán', place: 'Biblioteca', placeAuto: true, firstTag: null, customTags: [], deep: true };
 let cfg = { ...DEFAULT_CFG, ...read(K.cfg, {}) };
 let settings = { seed: true, installHidden: false, ...read(K.settings, {}) };
 let places = read(K.places, null) || AR.DEMO_PLACES.map((name) => ({ name }));
@@ -297,6 +297,16 @@ function screenC2() {
 }
 
 const GRACE = 10, AWAY = 10;
+function deepBanner(a, inGrace, el) {
+  const deep = a.deep !== false, locked = !inGrace;
+  const sub = inGrace ? `Puedes cambiarlo durante ${GRACE - el} s` : deep ? `Salir más de ${AWAY} s seca el árbol` : 'Puedes usar otras apps sin secar el árbol';
+  const shackle = deep ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.5-2';
+  return `<div class="row" style="width:100%;gap:10px;padding:6px 6px 6px 14px;border-radius:14px;background:var(--s1);border:1px solid var(--line)">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${deep ? '#7DDB8B' : '#9FB5A7'}" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${shackle}"/></svg>
+    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600">${deep ? 'Deep Focus activo' : 'Deep Focus desactivado'}</span><span class="muted">${sub}</span></div>
+    <button class="switch ${deep ? 'on' : ''}" data-act="toggleDeep" role="switch" aria-checked="${deep}" aria-label="Deep Focus" aria-disabled="${locked}" ${locked ? 'disabled' : ''}><span></span></button>
+  </div>`;
+}
 function screenPlant() {
   const a = read(K.active, null);
   if (!a) return screenC1();
@@ -304,7 +314,7 @@ function screenPlant() {
   const circ = 2 * Math.PI * 140, inGrace = el < GRACE;
   const v = a.sel.tag && AR.verbOf(a.sel.tag);
   return `<section class="screen" style="align-items:center;gap:16px">
-  <div class="row" style="width:100%;padding:10px 14px;border-radius:14px;background:var(--s1);border:1px solid var(--line)">${I.lock}<span style="font-size:13px;font-weight:600">Modo enfoque</span><span class="grow"></span><span class="muted">Salir más de ${AWAY} s seca el árbol</span></div>
+  ${deepBanner(a, inGrace, el)}
   <div class="row" style="flex-wrap:wrap;justify-content:center">
     <span class="pill">${esc(a.sel.tag || 'Sin etiqueta')}</span><span class="pill">${esc(a.sel.placeName)}</span><span class="pill">${esc(a.sel.hour)}</span><span class="pill" style="background:var(--s2);color:${a.pct >= 60 ? 'var(--ok)' : 'var(--ko)'};font-weight:600">Pronóstico ${a.pct}%</span>
   </div>
@@ -493,7 +503,7 @@ function plant() {
   const c = context(), now = Date.now();
   if (c.ap.place && gps.status === 'ok') attachCoords(c.ap.place);
   const sel = { tag: c.tag, dur: cfg.dur, place: c.ap.place, hour: band(c.now), sp: cfg.sp, placeName: c.placeName };
-  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now) });
+  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now), deep: cfg.deep !== false });
   go('plant');
   startTicker();
   holdScreen();
@@ -502,7 +512,7 @@ function finish(ok, elapsedMs) {
   const a = read(K.active, null);
   if (!a) return;
   const h = hist();
-  h.push({ at: Date.now(), from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs) });
+  h.push({ at: Date.now(), from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs), deep: a.deep !== false });
   write(K.hist, h);
   write(K.last, { state: ok ? 'E' : 'F', at: Date.now() });
   write(K.result, { idx: h.length - 1, run: a, ok, elapsed: elapsedMs, startTime: a.startTime, reason: null });
@@ -516,6 +526,7 @@ function evaluate() {
   if (!a) return false;
   const now = Date.now(), end = a.startAt + a.sel.dur * 60000;
   let away = a.hiddenAt || (now - a.seen > 15000 ? a.seen : null);
+  if (a.deep === false) away = null;
   if (away != null) {
     if (away >= end) { finish(true, a.sel.dur * 60000); return true; }
     if (now - away > AWAY * 1000) {
@@ -687,6 +698,14 @@ const A = {
   },
   plant: () => plant(),
   cancelGrace: () => { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); },
+  toggleDeep: () => {
+    const a = read(K.active, null);
+    if (!a || Date.now() - a.startAt >= GRACE * 1000) return;
+    const deep = a.deep === false;
+    write(K.active, { ...a, deep, hiddenAt: null, seen: Date.now() });
+    saveCfg({ deep });
+    render();
+  },
   askQuit: () => { ui.confirmQuit = true; render(); },
   keepGoing: () => { ui.confirmQuit = false; render(); },
   confirmQuit: () => { const a = read(K.active, null); if (a) finish(false, Date.now() - a.startAt); },
