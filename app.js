@@ -32,17 +32,41 @@ const AR = (() => {
   const TAGS = Object.keys(C.tag), DEMO_PLACES = Object.keys(C.place), HOURS = Object.keys(C.hour);
   const VERBS = { Estudiando: 'estudia', Aprendiendo: 'aprende', Leyendo: 'lee', Negociando: 'negocia', Entrenando: 'entrena', Construyendo: 'construye' };
   const SPECIES = { Roble: '#6FCF7F', Ceiba: '#9FDDB0', 'Guayacán': '#F2C94C', 'Frailejón': '#C3D9A6' };
-  const bare = (tag) => String(tag || '').replace(/^[^\p{L}]+/u, '').trim();
-  const verbOf = (tag) => {
+  // Quita emojis y símbolos al principio y al final («📖 Leyendo», «Leyendo 📖»), pero conserva letras y cifras.
+  const bare = (tag) => String(tag || '').replace(/^[^\p{L}]+/u, '').replace(/[^\p{L}\p{N}]+$/u, '').trim();
+  /* Gerundios irregulares o con tilde: la regla general («-ando» → «-a», «-iendo» → «-e») no los resuelve bien. */
+  const IRR = {
+    pensando: 'piensa', jugando: 'juega', durmiendo: 'duerme', entendiendo: 'entiende', recordando: 'recuerda', probando: 'prueba',
+    sintiendo: 'siente', volviendo: 'vuelve', soñando: 'sueña', contando: 'cuenta', empezando: 'empieza', comenzando: 'comienza',
+    teniendo: 'tiene', viniendo: 'viene', estando: 'está', siendo: 'es', oyendo: 'oye', riendo: 'ríe', sonriendo: 'sonríe', friendo: 'fríe',
+    yendo: 'va', queriendo: 'quiere', pudiendo: 'puede', muriendo: 'muere', despertando: 'despierta', cerrando: 'cierra', mostrando: 'muestra',
+    moviendo: 'mueve', encontrando: 'encuentra', almorzando: 'almuerza', volando: 'vuela', perdiendo: 'pierde', defendiendo: 'defiende',
+    atendiendo: 'atiende', extendiendo: 'extiende', prefiriendo: 'prefiere', sugiriendo: 'sugiere', divirtiendo: 'divierte', mintiendo: 'miente',
+    advirtiendo: 'advierte', convirtiendo: 'convierte', invirtiendo: 'invierte', hiriendo: 'hiere', refiriendo: 'refiere', requiriendo: 'requiere',
+    adquiriendo: 'adquiere', acostando: 'acuesta', sentando: 'sienta', regando: 'riega', negando: 'niega', colgando: 'cuelga', soltando: 'suelta',
+    costando: 'cuesta', mordiendo: 'muerde', oliendo: 'huele', resolviendo: 'resuelve', devolviendo: 'devuelve', envolviendo: 'envuelve',
+    recomendando: 'recomienda', confesando: 'confiesa', calentando: 'calienta', apretando: 'aprieta', gobernando: 'gobierna', merendando: 'merienda',
+    tropezando: 'tropieza', enviando: 'envía', confiando: 'confía', guiando: 'guía', criando: 'cría', variando: 'varía', ampliando: 'amplía',
+    esquiando: 'esquía', fotografiando: 'fotografía', vaciando: 'vacía', desafiando: 'desafía', continuando: 'continúa', actuando: 'actúa',
+    evaluando: 'evalúa', graduando: 'gradúa', situando: 'sitúa', efectuando: 'efectúa', reuniendo: 'reúne', prohibiendo: 'prohíbe', aislando: 'aísla'
+  };
+  const VERBS_LC = Object.fromEntries(Object.entries(VERBS).map(([k, v]) => [k.toLowerCase(), v]));
+  let OVR = {};
+  // «Leyendo la Biblia» → «lee la Biblia». Sin gerundio al principio, devuelve null y la app usa la etiqueta tal cual.
+  const verbAuto = (tag) => {
     const w = bare(tag);
     if (!w) return null;
-    if (VERBS[w]) return VERBS[w];
-    const l = w.toLowerCase();
-    if (/yendo$/.test(l)) { const st = l.slice(0, -5); return st.endsWith('u') ? st + 'ye' : st + 'e'; }
-    if (/iendo$/.test(l)) return l.slice(0, -5) + 'e';
-    if (/ando$/.test(l)) return l.slice(0, -4) + 'a';
-    return null;
+    const [first, ...rest] = w.split(/\s+/), l = first.toLocaleLowerCase('es');
+    let v = IRR[l] || VERBS_LC[l] || null;
+    if (!v && l.length >= 5) {
+      if (/yendo$/.test(l)) { const st = l.slice(0, -5); v = /[uo]$/.test(st) ? st + 'ye' : st + 'e'; }
+      else if (/iendo$/.test(l)) v = l.slice(0, -5) + 'e';
+      else if (/ando$/.test(l)) v = l.slice(0, -4) + 'a';
+    }
+    return v ? [v, ...rest].join(' ') : null;
   };
+  // Lo que tú escribiste en «Se lee como» manda sobre la regla.
+  const verbOf = (tag) => (tag && OVR[tag]) || verbAuto(tag);
   const lg = (p) => Math.log(p / (1 - p));
   const key = (k, v) => (k === 'dur' ? bucket(v) : v);
   const same = (k, a, b) => a != null && b != null && key(k, a) === key(k, b);
@@ -101,7 +125,7 @@ const AR = (() => {
       focusMin: (SEED ? BASE.focusMin : 0) + todayOk.reduce((a, h) => a + (h.sel.dur || 0), 0)
     };
   };
-  return { verbOf, bare, THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
+  return { verbOf, verbAuto, setVerbs: (m) => { OVR = { ...(m || {}) }; }, bare, THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
 })();
 
 /* ───────── Almacenamiento local ───────── */
@@ -118,6 +142,8 @@ let cfg = { ...DEFAULT_CFG, ...read(K.cfg, {}) };
 let settings = { seed: true, installHidden: false, ...read(K.settings, {}) };
 let places = read(K.places, null) || AR.DEMO_PLACES.map((name) => ({ name }));
 AR.setSeed(settings.seed);
+AR.setVerbs(cfg.verbs);
+if (!cfg.tag && cfg.firstTag) cfg.tag = cfg.firstTag;
 const hist = () => read(K.hist, []);
 const saveCfg = (patch) => { cfg = { ...cfg, ...patch }; write(K.cfg, cfg); };
 const saveSettings = (patch) => { settings = { ...settings, ...patch }; write(K.settings, settings); AR.setSeed(settings.seed); };
@@ -222,8 +248,9 @@ const ui = { screen: 'c1', menu: false, creatingTag: false, creatingPlace: false
 function context() {
   const h = hist(), from = startState(), ap = activePlace();
   const u = ap.place ? AR.usage(ap.place, h) : {};
-  const first = !ap.place || Object.keys(u).length === 0;
-  const tag = first ? cfg.firstTag : cfg.tag;
+  // «Primera vez» solo cuando no hay ningún historial; un lugar nuevo con historial usa tus etiquetas de siempre.
+  const first = !h.length && Object.keys(u).length === 0;
+  const tag = cfg.tag && allTags().includes(cfg.tag) ? cfg.tag : null;
   const now = new Date();
   const sel = { tag, dur: cfg.dur, place: ap.place, hour: band(now) };
   const f = AR.forecast(sel, from, h);
@@ -271,7 +298,8 @@ function adviceHtml(adv, strong) {
 function screenC1() {
   const c = context(), tot = AR.totals(c.h);
   const tags = allTags();
-  const order = c.first ? [...tags].sort((a, b) => a.localeCompare(b, 'es')) : [...tags].sort((a, b) => (c.u[b] || 0) - (c.u[a] || 0));
+  const uu = Object.keys(c.u).length ? c.u : c.h.reduce((m, x) => { if (x.sel.tag) m[x.sel.tag] = (m[x.sel.tag] || 0) + 1; return m; }, {});
+  const order = c.first ? [...tags].sort((a, b) => a.localeCompare(b, 'es')) : [...tags].sort((a, b) => (uu[b] || 0) - (uu[a] || 0));
   const chips = order.map((t) => chip(t, c.tag === t, 'pickTag', t)).join('');
   const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const fromColor = c.from === 'E' ? 'var(--ok)' : c.from === 'F' ? 'var(--ko)' : 'var(--tx2)';
@@ -379,60 +407,90 @@ const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s
 function pauseBanner() {
   return `<div class="row pausebar">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F4BE4F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
-    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600;color:var(--amber)">En pausa · el árbol descansa</span><span class="muted" style="color:#D9CDA8">Puedes salir de la app sin secarlo.</span></div>
+    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600;color:var(--amber)">En pausa · el árbol descansa</span><span class="muted" style="color:#D9CDA8">Puedes salir de la app sin que se seque. Vuelve antes de que termine la pausa: después tienes ${AWAY} s.</span></div>
   </div>`;
 }
 function pauseSwitch(paused, used, leftS) {
   const sub = paused ? mmss(leftS) : used ? 'usada' : '5 min';
-  const aria = paused ? 'Pausa activa: quedan ' + mmss(leftS) + '. Toca para reanudar' : used ? 'Pausa ya usada en esta sesión' : 'Pausar la sesión 5 minutos';
+  const aria = paused ? 'Pausa activa. Toca para reanudar' : used ? 'Pausa ya usada en esta sesión' : 'Pausar la sesión 5 minutos';
   return `<button class="pausebtn ${paused ? 'on' : ''}" data-act="togglePause" role="switch" aria-checked="${paused}" aria-label="${aria}" ${used ? 'disabled' : ''}>
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
-    <span class="col grow" style="gap:1px;align-items:flex-start;min-width:0"><span class="t">Pausa</span><span class="s">${sub}</span></span>
+    <span class="col grow" style="gap:1px;align-items:flex-start;min-width:0"><span class="t">Pausa</span><span class="s" id="plPauseSub">${sub}</span></span>
     <span class="track"></span>
   </button>`;
 }
-function deepBanner(a, inGrace, el) {
-  const deep = a.deep !== false, locked = !inGrace;
-  const sub = inGrace ? `Puedes cambiarlo durante ${GRACE - el} s` : deep ? `Salir más de ${AWAY} s seca el árbol` : 'Puedes usar otras apps sin secar el árbol';
+const deepSub = (a, v) => (v.inGrace ? `Puedes cambiarlo durante ${GRACE - v.el} s` : a.deep !== false ? `Salir más de ${AWAY} s seca el árbol` : 'Puedes usar otras apps sin secar el árbol');
+function deepBanner(a, v) {
+  const deep = a.deep !== false, locked = !v.inGrace;
   const shackle = deep ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.5-2';
   return `<div class="row" style="width:100%;gap:10px;padding:6px 6px 6px 14px;border-radius:14px;background:var(--s1);border:1px solid var(--line)">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${deep ? '#7DDB8B' : '#9FB5A7'}" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${shackle}"/></svg>
-    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600">${deep ? 'Deep Focus activo' : 'Deep Focus desactivado'}</span><span class="muted">${sub}</span></div>
+    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600">${deep ? 'Deep Focus activo' : 'Deep Focus desactivado'}</span><span class="muted" id="plDeepSub">${deepSub(a, v)}</span></div>
     <button class="switch ${deep ? 'on' : ''}" data-act="toggleDeep" role="switch" aria-checked="${deep}" aria-label="Deep Focus" aria-disabled="${locked}" ${locked ? 'disabled' : ''}><span></span></button>
   </div>`;
+}
+/* Valores de la sesión en curso. `key` resume lo que cambia la estructura de la pantalla: si no cambia,
+   cada segundo solo se actualizan el reloj, el anillo y la planta (VoiceOver no relee todo y no se pierden toques). */
+const CIRC = 2 * Math.PI * 140, CIRC2 = 2 * Math.PI * 124;
+function plantVals(a, now) {
+  const total = a.sel.dur * 60, el = Math.min(total, Math.floor(runMs(a, now) / 1000)), left = total - el, prog = el / total;
+  const paused = isPaused(a, now), used = !!a.pauseUsed && !paused, inGrace = el < GRACE;
+  const pauseLeft = paused ? Math.max(0, Math.ceil((pauseLimit(a) - now) / 1000)) : 0;
+  const snd = hasSound() ? Sonido.settings().on + ':' + Sonido.status() : '';
+  const key = [inGrace, paused, used, ui.confirmQuit, a.deep !== false, !!a.sndOff, snd, wakeFail && a.deep !== false].join('|');
+  return { total, el, left, prog, paused, used, inGrace, pauseLeft, key,
+    ring: (CIRC * prog).toFixed(1) + ' ' + CIRC.toFixed(1), roots: (0.25 + 0.75 * prog).toFixed(2),
+    grow: `translate(150 176) scale(${(0.55 + 0.45 * prog).toFixed(3)}) translate(-150 -176)`, pring: (CIRC2 * pauseLeft / PAUSE).toFixed(1) + ' ' + CIRC2.toFixed(1) };
+}
+function patchPlant() {
+  const a = read(K.active, null);
+  if (!a) return;
+  const v = plantVals(a, Date.now());
+  if (v.key !== ui._plantKey) { render(); return; }
+  const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+  set('plTime', (el) => { el.textContent = mmss(v.paused ? v.pauseLeft : v.left); });
+  set('plLeft', (el) => { el.textContent = mmss(v.left); });
+  set('plRing', (el) => el.setAttribute('stroke-dasharray', v.ring));
+  set('plRoots', (el) => el.setAttribute('opacity', v.roots));
+  set('plGrow', (el) => el.setAttribute('transform', v.grow));
+  set('plPRing', (el) => el.setAttribute('stroke-dasharray', v.pring));
+  set('plGraceN', (el) => { el.textContent = GRACE - v.el; });
+  set('plDeepSub', (el) => { el.textContent = deepSub(a, v); });
+  set('plPauseSub', (el) => { el.textContent = v.paused ? mmss(v.pauseLeft) : v.used ? 'usada' : '5 min'; });
+  syncSound();
 }
 function screenPlant() {
   const a = read(K.active, null);
   if (!a) return screenC1();
-  const now = Date.now(), total = a.sel.dur * 60, el = Math.min(total, Math.floor(runMs(a, now) / 1000)), left = total - el, prog = el / total;
-  const circ = 2 * Math.PI * 140, circ2 = 2 * Math.PI * 124, inGrace = el < GRACE;
-  const paused = isPaused(a, now), used = !!a.pauseUsed && !paused;
-  const pauseLeft = paused ? Math.max(0, Math.ceil((pauseLimit(a) - now) / 1000)) : 0;
+  const vv = plantVals(a, Date.now()), { left, prog, paused, used, inGrace, pauseLeft } = vv;
+  ui._plantKey = vv.key;
   const v = a.sel.tag && AR.verbOf(a.sel.tag);
   const quitRow = `<div class="row" style="width:100%;gap:10px;align-items:stretch"><button class="btn danger big quit" data-act="askQuit"><span>Rendirse</span><small>el árbol muere</small></button>${pauseSwitch(paused, used, pauseLeft)}</div>`;
+  const wakeNote = wakeFail && a.deep !== false && !paused ? `<div class="card warn" style="gap:4px;padding:10px 14px;width:100%"><span style="font-size:13px;line-height:1.45;color:#F5D9CF">Este iPhone no deja mantener la pantalla encendida (hace falta iOS 18.4 o posterior). Si se apaga, cuenta como salir: sube el bloqueo automático en Ajustes › Pantalla y brillo, o desactiva Deep Focus en los primeros ${GRACE} s.</span></div>` : '';
   return `<section class="screen" style="align-items:center;gap:16px">
-  ${paused ? pauseBanner() : deepBanner(a, inGrace, el)}
+  ${paused ? pauseBanner() : deepBanner(a, vv)}
+  ${wakeNote}
   <div class="row" style="flex-wrap:wrap;justify-content:center">
     <span class="pill">${esc(a.sel.tag || 'Sin etiqueta')}</span><span class="pill">${esc(a.sel.placeName)}</span><span class="pill">${esc(a.sel.hour)}</span><span class="pill" style="background:var(--s2);color:${a.pct >= 60 ? 'var(--ok)' : 'var(--ko)'};font-weight:600">Pronóstico ${a.pct}%</span>
   </div>
-  <svg width="280" height="280" viewBox="0 0 300 300" role="img" aria-label="${paused ? 'Sesión en pausa' : 'Progreso de la sesión: ' + Math.round(prog * 100) + '%'}">
+  <svg width="280" height="280" viewBox="0 0 300 300" role="img" aria-label="${paused ? 'Sesión en pausa' : 'Árbol de la sesión'}">
     <circle cx="150" cy="150" r="140" fill="#16241C" stroke="#2B4235" stroke-width="8"/>
-    <circle cx="150" cy="150" r="140" fill="none" stroke="#7DDB8B" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(circ * prog).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 150 150)" opacity="${paused ? 0.35 : 1}"/>
+    <circle id="plRing" cx="150" cy="150" r="140" fill="none" stroke="#7DDB8B" stroke-width="8" stroke-linecap="round" stroke-dasharray="${vv.ring}" transform="rotate(-90 150 150)" opacity="${paused ? 0.35 : 1}"/>
     <defs><clipPath id="orb"><circle cx="150" cy="150" r="136"/></clipPath></defs><g clip-path="url(#orb)">
     <rect x="10" y="176" width="280" height="120" fill="#1E3026"/><path d="M10 176 H290" stroke="#3B5A48" stroke-width="2"/>
     <g opacity="${paused ? 0.6 : 1}">
-    <g opacity="${(0.25 + 0.75 * prog).toFixed(2)}"><path d="M150 176 C146 198 130 212 108 226 M150 176 C154 200 172 214 194 230 M150 176 V248 M140 202 C124 210 112 204 98 214 M160 202 C178 212 190 204 204 214" stroke="#5E7F6B" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>
-    <g transform="translate(150 176) scale(${(0.55 + 0.45 * prog).toFixed(3)}) translate(-150 -176)"><path d="M150 176 V120" stroke="#8A6A4A" stroke-width="6" stroke-linecap="round"/><path d="M150 136 C130 128 118 110 120 92 C138 96 150 112 150 136 Z" fill="#7DDB8B"/><path d="M150 124 C168 114 182 96 180 80 C160 84 150 100 150 124 Z" fill="#A6EBB0"/></g></g></g>
-    ${paused ? `<circle cx="150" cy="150" r="124" fill="none" stroke="#F4BE4F" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(circ2 * pauseLeft / PAUSE).toFixed(1)} ${circ2.toFixed(1)}" transform="rotate(-90 150 150)"/>` : ''}
+    <g id="plRoots" opacity="${vv.roots}"><path d="M150 176 C146 198 130 212 108 226 M150 176 C154 200 172 214 194 230 M150 176 V248 M140 202 C124 210 112 204 98 214 M160 202 C178 212 190 204 204 214" stroke="#5E7F6B" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>
+    <g id="plGrow" transform="${vv.grow}"><path d="M150 176 V120" stroke="#8A6A4A" stroke-width="6" stroke-linecap="round"/><path d="M150 136 C130 128 118 110 120 92 C138 96 150 112 150 136 Z" fill="#7DDB8B"/><path d="M150 124 C168 114 182 96 180 80 C160 84 150 100 150 124 Z" fill="#A6EBB0"/></g></g></g>
+    ${paused ? `<circle id="plPRing" cx="150" cy="150" r="124" fill="none" stroke="#F4BE4F" stroke-width="4" stroke-linecap="round" stroke-dasharray="${vv.pring}" transform="rotate(-90 150 150)"/>` : ''}
   </svg>
   ${paused
-    ? `<div class="big-num" style="font-size:64px;color:var(--amber)" aria-label="Pausa: quedan ${mmss(pauseLeft)}">${mmss(pauseLeft)}</div>
-  <div class="col" style="align-items:center;gap:4px;text-align:center;max-width:310px"><span style="font-size:15px;color:var(--tx2);line-height:1.5">La sesión sigue en <b class="big-num" style="font-size:15px;color:var(--tx)">${mmss(left)}</b> cuando vuelvas.</span><span class="muted" style="font-size:13px">Al terminar la pausa se reanuda sola.</span></div>`
-    : `<div class="big-num" style="font-size:64px" aria-label="Tiempo restante">${mmss(left)}</div>
+    ? `<div class="big-num" id="plTime" style="font-size:64px;color:var(--amber)" role="timer" aria-label="Tiempo que queda de pausa">${mmss(pauseLeft)}</div>
+  <div class="col" style="align-items:center;gap:4px;text-align:center;max-width:310px"><span style="font-size:15px;color:var(--tx2);line-height:1.5">La sesión sigue en <b class="big-num" id="plLeft" style="font-size:15px;color:var(--tx)">${mmss(left)}</b> cuando vuelvas.</span><span class="muted" style="font-size:13px">Al terminar la pausa, la sesión se reanuda sola.</span></div>`
+    : `<div class="big-num" id="plTime" style="font-size:64px" role="timer" aria-label="Tiempo restante">${mmss(left)}</div>
   <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5;max-width:300px">${!a.sel.tag ? 'Cada minuto confirma quién decides ser.' : v ? `Cada minuto confirma que eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : `Cada minuto confirma que decides ser: <span style="color:var(--ok);font-weight:600">${esc(a.sel.tag)}</span>.`}</div>`}
   <div class="col" style="width:100%;gap:10px;margin-top:auto">
     ${soundBar(a, paused)}
-    ${inGrace ? `<button class="btn ghost big" data-act="cancelGrace">Cancelar sin penalización (${GRACE - el})</button>`
+    ${inGrace ? `<button class="btn ghost big" data-act="cancelGrace">Cancelar sin penalización (<span id="plGraceN">${GRACE - vv.el}</span>)</button>`
       : ui.confirmQuit ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;color:#F5D9CF">¿Seguro? Si te rindes, el árbol se seca.</div><div class="grid2"><button class="btn ghost" data-act="keepGoing">Seguir enfocado</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="confirmQuit">Rendirme</button></div></div>`
       : quitRow}
   </div>
@@ -725,12 +783,13 @@ function screenTags() {
       const target = (ui.draft || '').trim(), merge = target && target !== t && target in n;
       return `<div class="card" style="gap:10px">
         <form class="row" data-form="renameTag" onsubmit="return false"><input class="input" id="draft" value="${esc(ui.draft)}" aria-label="Nuevo nombre para ${esc(t)}" autocomplete="off" enterkeyhint="done"></form>
+        <label class="col" style="gap:6px" for="verbDraft"><span class="label">Se lee como: alguien que…</span><input class="input" id="verbDraft" value="${esc(ui.verbDraft || '')}" placeholder="${esc(AR.verbAuto(ui.draft || t) || 'ej.: lee la Biblia')}" autocomplete="off" enterkeyhint="done" style="flex:none"></label>
         ${ui.tagError ? `<div class="muted" style="color:var(--ko)">${esc(ui.tagError)}</div>` : ''}
         ${ui.confirmMerge && merge ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">«${esc(target)}» ya existe con ${n[target].toLocaleString('es-CO')} sesiones. Si continúas, las ${n[t].toLocaleString('es-CO')} sesiones de «${esc(t)}» se suman a ella y «${esc(t)}» desaparece.</div><div class="grid2"><button class="btn ghost" data-act="cancelRename">Cancelar</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="renameTag" data-arg="merge">Fusionar</button></div></div>`
         : `<div class="grid2"><button class="btn ghost" data-act="cancelRename">Cancelar</button><button class="btn" data-act="renameTag">Guardar</button></div>`}
       </div>`;
     }
-    return `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="col grow" style="gap:2px;min-width:0"><span style="font-size:15px;overflow-wrap:anywhere">${esc(t)}</span><span class="muted">${n[t] === 1 ? '1 sesión' : n[t].toLocaleString('es-CO') + ' sesiones'}</span></div><button class="btn ghost" data-act="editTag" data-arg="${esc(t)}" aria-label="Editar ${esc(t)}">Editar</button></div>`;
+    return `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="col grow" style="gap:2px;min-width:0"><span style="font-size:15px;overflow-wrap:anywhere">${esc(t)}</span><span class="muted">${AR.verbOf(t) ? 'Se lee: alguien que ' + esc(AR.verbOf(t)) + ' · ' : ''}${n[t] === 1 ? '1 sesión' : n[t].toLocaleString('es-CO') + ' sesiones'}</span></div><button class="btn ghost" data-act="editTag" data-arg="${esc(t)}" aria-label="Editar ${esc(t)}">Editar</button></div>`;
   };
   return `<section class="screen">
   <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Editar etiquetas</h1></div>
@@ -746,7 +805,11 @@ function renameTag(from, to) {
   h.forEach((x) => { if (x.sel.tag === from) { x.sel.tag = to; changed++; } });
   write(K.hist, h);
   const custom = [...new Set((cfg.customTags || []).map((t) => (t === from ? to : t)))];
-  saveCfg({ customTags: custom, tag: cfg.tag === from ? to : cfg.tag, firstTag: cfg.firstTag === from ? to : cfg.firstTag });
+  const verbs = { ...(cfg.verbs || {}) };
+  if (verbs[from] && !verbs[to]) verbs[to] = verbs[from];
+  delete verbs[from];
+  saveCfg({ customTags: custom, tag: cfg.tag === from ? to : cfg.tag, firstTag: null, verbs });
+  AR.setVerbs(verbs);
   const a = read(K.active, null); if (a && a.sel.tag === from) write(K.active, { ...a, sel: { ...a.sel, tag: to } });
   const r = read(K.result, null); if (r && r.run && r.run.sel.tag === from) write(K.result, { ...r, run: { ...r.run, sel: { ...r.run.sel, tag: to } } });
   return changed;
@@ -995,8 +1058,13 @@ function go(screen) {
 }
 
 /* ───────── Sesión en curso ───────── */
-let wakeLock = null, ticker = null;
-async function holdScreen() { try { if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { wakeLock = null; } }
+let wakeLock = null, ticker = null, wakeFail = false;
+// Si iOS no deja mantener la pantalla encendida (antes de iOS 18.4 en apps de inicio), la sesión lo avisa.
+async function holdScreen() {
+  if (!('wakeLock' in navigator)) wakeFail = true;
+  else try { if (!wakeLock && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); wakeFail = false; wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { wakeLock = null; wakeFail = true; }
+  if (ui.screen === 'plant') patchPlant();
+}
 function releaseScreen() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
 
 function plant() {
@@ -1053,7 +1121,7 @@ function startTicker() {
   ticker = setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     if (evaluate()) return;
-    if (ui.screen === 'plant') render(); else syncSound();
+    if (ui.screen === 'plant') patchPlant(); else syncSound();
   }, 1000);
 }
 function stopTicker() { if (ticker) clearInterval(ticker); ticker = null; }
@@ -1192,24 +1260,27 @@ const A = {
     ui.notice = `Borré «${esc(name)}» de tus lugares.`;
     A.cancelPlace();
   },
-  editTag: (t) => { Object.assign(ui, { editTag: t, draft: t, confirmMerge: false, tagError: '' }); render(); },
-  cancelRename: () => { Object.assign(ui, { editTag: null, draft: '', confirmMerge: false, tagError: '' }); render(); },
+  editTag: (t) => { Object.assign(ui, { editTag: t, draft: t, verbDraft: (cfg.verbs || {})[t] || '', confirmMerge: false, tagError: '' }); render(); },
+  cancelRename: () => { Object.assign(ui, { editTag: null, draft: '', verbDraft: '', confirmMerge: false, tagError: '' }); render(); },
   renameTag: (mode) => {
     const from = ui.editTag, to = (ui.draft || '').trim();
     if (!from) return;
     if (!to) { ui.tagError = 'Escribe un nombre.'; render(); return; }
-    if (to === from) { A.cancelRename(); return; }
     const n = tagCounts();
-    if (to in n && mode !== 'merge') { ui.confirmMerge = true; ui.tagError = ''; render(); return; }
-    const changed = renameTag(from, to);
-    ui.notice = (to in n ? 'Fusioné' : 'Renombré') + ` «${esc(from)}» → «${esc(to)}» en ${changed.toLocaleString('es-CO')} ${changed === 1 ? 'sesión' : 'sesiones'}.`;
-    Object.assign(ui, { editTag: null, draft: '', confirmMerge: false, tagError: '' });
+    if (to !== from && to in n && mode !== 'merge') { ui.confirmMerge = true; ui.tagError = ''; render(); return; }
+    const changed = to !== from ? renameTag(from, to) : 0;
+    // «Se lee como»: vacío o igual a la regla = la regla; otro texto = tu frase.
+    const said = (ui.verbDraft || '').trim().replace(/^alguien que\s+/i, '').replace(/[.\s]+$/, ''), verbs = { ...(cfg.verbs || {}) };
+    if (said && said !== AR.verbAuto(to)) verbs[to] = said; else delete verbs[to];
+    saveCfg({ verbs }); AR.setVerbs(verbs);
+    ui.notice = to === from ? `«${esc(to)}» se lee ahora: alguien que ${esc(AR.verbOf(to) || to)}.` : (to in n ? 'Fusioné' : 'Renombré') + ` «${esc(from)}» → «${esc(to)}» en ${changed.toLocaleString('es-CO')} ${changed === 1 ? 'sesión' : 'sesiones'}.`;
+    Object.assign(ui, { editTag: null, draft: '', verbDraft: '', confirmMerge: false, tagError: '' });
     render();
   },
   askClear: () => { ui.confirmClear = true; render(); },
   clearHist: () => { write(K.hist, []); write(K.last, null); write(K.result, null); ui.menu = false; ui.confirmClear = false; render(); },
   relocate: () => { ui.menu = false; saveCfg({ placeAuto: true }); locate(true); render(); },
-  pickTag: (t) => { saveCfg(context().first ? { firstTag: t } : { tag: t }); render(); },
+  pickTag: (t) => { saveCfg({ tag: t }); render(); },
   startCreateTag: () => { ui.creatingTag = true; ui.draft = ''; render(); },
   startCreatePlace: () => { ui.creatingPlace = true; ui.draft = ''; render(); },
   cancelCreate: () => { ui.creatingTag = false; ui.creatingPlace = false; ui.creatingFeel = false; ui.draft = ''; render(); },
@@ -1218,7 +1289,7 @@ const A = {
     const name = (ui.draft || '').trim();
     if (!name) return;
     const custom = allTags().includes(name) ? cfg.customTags : [...cfg.customTags, name];
-    saveCfg({ customTags: custom, [context().first ? 'firstTag' : 'tag']: name });
+    saveCfg({ customTags: custom, tag: name });
     ui.creatingTag = false; ui.draft = ''; render();
   },
   savePlace: () => {
@@ -1371,6 +1442,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'draft') { ui.draft = e.target.value; if (ui.confirmMerge) { ui.confirmMerge = false; render(); } }
   if (e.target.id === 'decl') ui.declDraft = e.target.value;
   if (e.target.id === 'syncUrl') ui.syncDraft = e.target.value;
+  if (e.target.id === 'verbDraft') ui.verbDraft = e.target.value;
   if (e.target.id === 'sndVol') { const v = Number(e.target.value), l = document.getElementById('sndVolLbl'); Sonido.setVolume(v); if (l) l.textContent = v + ' %'; }
   if (e.target.id === 'dur') {
     cfg.dur = Number(e.target.value);
@@ -1387,6 +1459,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else if (ui.editPlace) A.renamePlace(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
   if (e.target.id === 'decl' && e.key === 'Escape') A.cancelDecl();
   if (e.target.id === 'syncUrl' && e.key === 'Enter') { e.preventDefault(); A.connectSync(); }
+  if (e.target.id === 'verbDraft' && e.key === 'Enter') { e.preventDefault(); A.renameTag(); }
   if (e.target.id === 'draft' && e.key === 'Escape') { if (ui.editTag) A.cancelRename(); else if (ui.editPlace) A.cancelPlace(); else A.cancelCreate(); }
 });
 
