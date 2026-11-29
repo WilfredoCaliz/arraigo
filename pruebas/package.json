@@ -1,0 +1,7 @@
+{
+  "name": "arraigo-pruebas",
+  "private": true,
+  "description": "Pruebas de Arraigo en un navegador simulado (jsdom). No se publican con la app.",
+  "scripts": { "test": "for f in tanda*.test.js; do node $f || exit 1; done" },
+  "devDependencies": { "jsdom": "^24.0.0" }
+}

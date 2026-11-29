@@ -122,10 +122,61 @@ const AR = (() => {
     const todayOk = ok.filter((h) => new Date(h.at).toDateString() === today);
     return {
       votesToday: todayOk.length,
-      focusMin: (SEED ? BASE.focusMin : 0) + todayOk.reduce((a, h) => a + (h.sel.dur || 0), 0)
+      // Como los votos, los minutos de hoy son solo tuyos: los datos de ejemplo no los inflan.
+      focusMin: todayOk.reduce((a, h) => a + (h.sel.dur || 0), 0)
     };
   };
-  return { verbOf, verbAuto, setVerbs: (m) => { OVR = { ...(m || {}) }; }, bare, THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
+  /* ¿Acierta el pronóstico? Recorre el historial en orden y pronostica cada sesión solo con las anteriores, con la misma
+     fórmula de forecast() y sin datos de ejemplo. Puntuación de Brier = promedio de (pronóstico − resultado)²: más bajo es mejor.
+     «base» es el pronóstico que solo mira el estado de partida (E, F o R), sin etiqueta, duración, lugar ni hora. */
+  const backtest = (list, w = W, from = 0, to = Infinity) => {
+    const tab = { tag: {}, dur: {}, place: {}, hour: {} }, glob = { E: [0, 0], F: [0, 0], R: [0, 0] }, preds = [];
+    list.forEach((h, i) => {
+      const s = h.from;
+      if (!s || !glob[s]) return;
+      if (i >= from && i < to) {
+        const base = (glob[s][0] + 2.5) / (glob[s][1] + 5);
+        let z = lg(base);
+        PARAMS.forEach((k) => {
+          const v = h.sel[k];
+          if (v == null) return;
+          const c = (tab[k][s] || {})[key(k, v)];
+          if (c && c[1]) z += w[k] * (lg((c[0] + M * base) / (c[1] + M)) - lg(base));
+        });
+        preds.push([1 / (1 + Math.exp(-z)), h.ok ? 1 : 0, base]);
+      }
+      glob[s][0] += h.ok ? 1 : 0; glob[s][1] += 1;
+      PARAMS.forEach((k) => {
+        const v = h.sel[k];
+        if (v == null) return;
+        const t = (tab[k][s] = tab[k][s] || {}), kk = key(k, v);
+        t[kk] = t[kk] || [0, 0]; t[kk][0] += h.ok ? 1 : 0; t[kk][1] += 1;
+      });
+    });
+    const n = preds.length, avg = (f) => (n ? preds.reduce((a, x) => a + f(x), 0) / n : null);
+    const bins = [0, 0.2, 0.4, 0.6, 0.8].map((lo) => {
+      const xs = preds.filter(([p]) => p >= lo && (lo === 0.8 ? p <= 1 : p < lo + 0.2));
+      return { lo, hi: lo + 0.2, n: xs.length, said: xs.length ? xs.reduce((a, x) => a + x[0], 0) / xs.length : null, got: xs.length ? xs.reduce((a, x) => a + x[1], 0) / xs.length : null };
+    });
+    return { n, brier: avg(([p, y]) => (p - y) ** 2), base: avg(([, y, b]) => (b - y) ** 2), bins };
+  };
+  /* Ajusta los pesos con el 70 % más antiguo y los juzga en el 30 % más reciente, para no premiar un ajuste que solo memoriza. */
+  const GRID = [0, 0.35, 0.7, 1, 1.4];
+  const tune = (list) => {
+    const idx = list.map((h, i) => (h.from ? i : -1)).filter((i) => i >= 0);
+    if (idx.length < 80) return null;
+    const cut = idx[Math.floor(idx.length * 0.7)];
+    let best = null;
+    GRID.forEach((a) => GRID.forEach((b) => GRID.forEach((c) => GRID.forEach((d) => {
+      const w = { tag: a, dur: b, place: c, hour: d }, r = backtest(list, w, 0, cut);
+      if (r.n && (!best || r.brier < best.train)) best = { w, train: r.brier };
+    }))));
+    const now = backtest(list, W, cut), tuned = backtest(list, best.w, cut);
+    return { w: best.w, test: tuned.brier, current: now.brier, base: now.base, n: now.n };
+  };
+  const DEFAULT_W = { ...W };
+  const setWeights = (w) => { Object.assign(W, DEFAULT_W, w || {}); };
+  return { W, backtest, tune, setWeights, DEFAULT_W, verbOf, verbAuto, setVerbs: (m) => { OVR = { ...(m || {}) }; }, bare, THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
 })();
 
 /* ───────── Almacenamiento local ───────── */
@@ -143,6 +194,7 @@ let settings = { seed: true, installHidden: false, ...read(K.settings, {}) };
 let places = read(K.places, null) || AR.DEMO_PLACES.map((name) => ({ name }));
 AR.setSeed(settings.seed);
 AR.setVerbs(cfg.verbs);
+AR.setWeights(settings.weights);
 if (!cfg.tag && cfg.firstTag) cfg.tag = cfg.firstTag;
 const hist = () => read(K.hist, []);
 const saveCfg = (patch) => { cfg = { ...cfg, ...patch }; write(K.cfg, cfg); };
@@ -742,7 +794,34 @@ function screenForest() {
     ${['E', 'F', 'R'].map((st) => { const [e, n] = AR.global(st, h); const p = n ? Math.round(100 * e / n) : null; return `<div class="prow"><div>Desde ${st}</div><div class="bar" style="height:10px;background:#4A3A33"><div style="height:10px;width:${p || 0}%;background:#7DDB8B"></div></div><div class="v">${p == null ? '—' : pc(p) + ' · ' + pc(100 - p)} · ${n}</div></div>`; }).join('')}
     <div class="muted">Probabilidad de que la siguiente sesión termine en éxito según cómo terminó la anterior. Se actualiza con cada árbol.</div>
   </div>
+  ${accuracyCard()}
 </section>`;
+}
+
+/* ───────── ¿Acierta el pronóstico? ───────── */
+const dec = (x, d = 3) => x.toLocaleString('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d });
+const wTxt = (w) => AR.PARAMS.map((k) => AR.NAMES[k] + ' ' + dec(w[k], 2).replace(/,?0+$/, '').replace(/,$/, '')).join(' · ');
+let btCache = null;
+function accuracyCard() {
+  const list = [...hist()].sort((a, b) => startOf(a) - startOf(b)), sig = list.length + ':' + JSON.stringify(AR.W);
+  if (!btCache || btCache.sig !== sig) btCache = { sig, r: AR.backtest(list) };
+  const r = btCache.r, custom = !!settings.weights, tn = ui.tuned;
+  const head = '<div class="row label" style="justify-content:space-between"><span>¿Acierta el pronóstico?</span><span>con tu historial real</span></div>';
+  if (r.n < 50) return `<div class="card" style="padding:16px;gap:8px">${head}<div class="muted" style="font-size:13px">Hace falta más historial: hay ${r.n.toLocaleString('es-CO')} ${r.n === 1 ? 'sesión' : 'sesiones'} con estado de partida y se necesitan al menos 50. Importa tu historial de Forest o sigue plantando.</div></div>`;
+  const better = r.brier < r.base;
+  const rows = r.bins.filter((b) => b.n).map((b) => `<div class="prow" style="grid-template-columns:76px 1fr 84px"><div>${Math.round(b.lo * 100)}–${pc(Math.round(b.hi * 100))}</div><div class="muted" style="font-size:13px">dijo ${pc(Math.round(b.said * 100))} · pasó <b style="color:${Math.abs(b.got - b.said) <= 0.1 ? 'var(--ok)' : 'var(--amber)'}">${pc(Math.round(b.got * 100))}</b></div><div class="v">${b.n.toLocaleString('es-CO')} ${b.n === 1 ? 'sesión' : 'ses.'}</div></div>`).join('');
+  const tuneBox = !tn ? `<button class="btn ghost" data-act="tuneW">Ajustar los pesos con mi historial</button>`
+    : tn === 'few' ? '<div class="muted">Hacen falta al menos 80 sesiones para ajustar los pesos sin engañarse.</div>'
+    : tn.test < tn.current - 0.001 ? `<div class="card dashed" style="gap:8px"><div style="font-size:13px;line-height:1.5">Con pesos ajustados (${esc(wTxt(tn.w))}), el error en tus ${tn.n.toLocaleString('es-CO')} sesiones más recientes baja de ${dec(tn.current)} a <b style="color:var(--ok)">${dec(tn.test)}</b>. Se ajustaron con el 70&nbsp;% más antiguo de tu historial.</div><div class="grid2"><button class="btn ghost" data-act="dropTune">Dejarlos así</button><button class="btn" data-act="useTune">Usar estos pesos</button></div></div>`
+    : `<div class="muted">Tus pesos actuales ya funcionan igual o mejor que cualquier ajuste en tus sesiones más recientes (error ${dec(tn.current)}).</div>`;
+  return `<div class="card" style="padding:16px;gap:10px">${head}
+    <div style="font-size:14px;line-height:1.5">Probé el pronóstico con tus ${r.n.toLocaleString('es-CO')} sesiones, cada una pronosticada solo con las anteriores. Error medio (Brier): <b style="color:${better ? 'var(--ok)' : 'var(--ko)'}">${dec(r.brier)}</b>; sin etiqueta, duración, lugar ni hora sería ${dec(r.base)}. Más bajo es mejor.</div>
+    <div class="col" style="gap:6px"><div class="row label" style="justify-content:space-between;font-size:12px"><span>Cuando dijo…</span><span>¿cuántas veces pasó?</span></div>${rows}</div>
+    <div class="muted">Un pronóstico bien calibrado acierta en la misma proporción que promete (verde: a 10 puntos o menos).</div>
+    <div class="muted">Pesos en uso: ${esc(wTxt(AR.W))}${custom ? ' (ajustados)' : ''}.</div>
+    ${custom ? '<button class="btn link" data-act="resetW" style="align-self:flex-start;padding:0">Volver a los pesos originales</button>' : ''}
+    ${tuneBox}
+  </div>`;
 }
 
 function votesSection(ph) {
@@ -1415,6 +1494,10 @@ const A = {
   },
   dropLaw: (at) => { const st = lawStore(); write(K.laws, { ...st, journal: st.journal.filter((j) => String(j.at) !== String(at)) }); render(); },
   per: (p) => { ui.per = p; render(); },
+  tuneW: () => { const r = AR.tune([...hist()].sort((a, b) => startOf(a) - startOf(b))); ui.tuned = r || 'few'; render(); },
+  dropTune: () => { ui.tuned = null; render(); },
+  useTune: () => { if (ui.tuned && ui.tuned.w) { saveSettings({ weights: ui.tuned.w }); AR.setWeights(ui.tuned.w); btCache = null; ui.tuned = null; render(); } },
+  resetW: () => { saveSettings({ weights: null }); AR.setWeights(null); btCache = null; ui.tuned = null; render(); },
   par: (p) => { ui.par = p; ui.val = null; render(); },
   val: (v) => { ui.val = v; render(); },
   openSound: () => go('sound'),
