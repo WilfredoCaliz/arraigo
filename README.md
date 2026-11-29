@@ -20,6 +20,7 @@ Después de la primera apertura, la interfaz queda guardada en el teléfono y ab
 - **Plantar:** temporizador basado en la hora real, que sigue contando aunque cierres la app. Tienes 10 s para cancelar sin penalización. Con **Deep Focus** activo (interruptor arriba de la pantalla, solo se puede cambiar en los primeros 10 s y la app recuerda tu última elección), si sales de Arraigo más de 10 s el árbol se seca; con Deep Focus desactivado puedes usar otras apps sin perderlo (iOS no permite distinguir entre cambiar de app y bloquear la pantalla; la app intenta mantener la pantalla encendida durante la sesión). **Pausa de 5 min** (interruptor a la derecha de «Rendirse», una por sesión): detiene el reloj y te deja salir de la app sin secar el árbol; al terminar la sesión sigue sola y, si no has vuelto, cuentan de nuevo los 10 s. También puedes quitarla antes, pero se gasta igual. El tiempo en pausa no cuenta como enfoque y la sesión queda marcada en el historial (`paused: true`).
 - **Resultados:** cada sesión actualiza tu historial, tus monedas y tu matriz de transiciones.
 - **Bosque y estadísticas:** día, mes y año; grafo E/F/R por parámetro y matriz global.
+- **La ley que te arraiga:** al terminar una sesión, «Continuar» abre una ley de *El Código del Poder* que refuerza la identidad de la etiqueta («La ley de alguien que estudia»), con su frase, la ley, una acción para tu vida personal o tus negocios y la fuente. Cada etiqueta tiene cuatro leyes (Estudiando, Aprendiendo, Leyendo, Negociando, Entrenando, Construyendo, Reflexionando, Contemplando y Descansando; la etiqueta se reconoce aunque lleve emojis de Forest): primero salen las que no has visto y, cuando ya viste las cuatro, la que menos veces has visto. «Otra ley» pasa a la siguiente del grupo. Si abandonas, sale una ley de regreso (27, 334 o 36). Una sesión sin etiqueta, o con una etiqueta que aún no tiene leyes asignadas, muestra la ley del día del libro. «Guardar en mi bitácora» la guarda con la acción elegida; la ves en Menú → «Bitácora de leyes». Las 365 leyes están en `leyes.js` y funcionan sin internet; los grupos por etiqueta se editan en `LEYES.POOLS`.
 
 ## Importar historial de Forest
 
@@ -42,4 +43,4 @@ Cambia `VERSION` en `sw.js` (por ejemplo `arraigo-v2`) cada vez que publiques ca
 
 ## Archivos
 
-`index.html`, `styles.css`, `app.js` (interfaz y modelo), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
+`index.html`, `styles.css`, `app.js` (interfaz y modelo), `leyes.js` (las 365 leyes y sus grupos por etiqueta), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
