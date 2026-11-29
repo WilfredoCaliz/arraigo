@@ -83,21 +83,36 @@ const Sonido = (() => {
       n.start(t, rnd() * 7, o.attack + o.decay + 0.05);
       n.onended = () => { try { g.disconnect(); } catch (e) {} };
     }
-    // Lluvia de gotas a un ritmo medio (proceso de Poisson).
-    function drops(dest, rate, peakMax) {
-      let next = ctx.currentTime + 0.05;
+    /* Lluvia: una capa de fondo suave cuya intensidad ondula como ráfagas (cada 2–5 s, con claros más suaves), un cuerpo grave,
+       un repiqueteo denso de gotas finas y gotas grandes que se distinguen. Las gotas siguen la intensidad,
+       así que no queda un siseo constante. k = { bed, body, rate, peak, bigRate, big } */
+    function rain(o, src, k) {
+      const lp = filt('lowpass', 3000), bed = gain(k.bed * 0.4), body = gain(k.body * 0.7);
+      chain(loop('pink', src), filt('highpass', 400), lp, bed, o);
+      chain(loop('brown', src), filt('lowpass', 220), body, o);
+      let I = 0.6, nextI = ctx.currentTime, nextS = ctx.currentTime + 0.02, nextB = ctx.currentTime + 0.1;
       return (until) => {
-        while (next < until) {
-          burst(dest, next, { attack: 0.002, decay: between(0.015, 0.06), peak: between(0.04, peakMax), filter: ['bandpass', between(1500, 5200), 1.6] });
-          next += -Math.log(1 - rnd()) / rate;
+        while (nextI < until) {
+          I = rnd() < 0.3 ? between(0.1, 0.35) : between(0.45, 1);
+          bed.gain.setTargetAtTime(k.bed * I * I, nextI, 1.2);
+          body.gain.setTargetAtTime(k.body * (0.3 + 0.7 * I), nextI, 1.2);
+          lp.frequency.setTargetAtTime(1600 + 2800 * I, nextI, 1.2);
+          nextI += between(2, 5);
+        }
+        while (nextS < until) {
+          burst(o, nextS, { attack: 0.001, decay: between(0.008, 0.03), peak: between(0.02, k.peak) * (0.3 + 0.7 * I), filter: ['bandpass', between(2500, 7000), 1.2] });
+          nextS += -Math.log(1 - rnd()) / (k.rate * (0.1 + 1.2 * I * I));
+        }
+        while (nextB < until) {
+          burst(o, nextB, { attack: 0.002, decay: between(0.04, 0.1), peak: between(0.15, k.big), filter: ['bandpass', between(700, 2200), 2.5] });
+          nextB += -Math.log(1 - rnd()) / (k.bigRate * (0.3 + I));
         }
       };
     }
 
     const BUILD = {
       lluvia(o, src) {
-        chain(loop('pink', src), filt('highpass', 500), filt('lowpass', 7000), gain(0.55), o);
-        return drops(o, 18, 0.22);
+        return rain(o, src, { bed: 0.3, body: 0.25, rate: 45, peak: 0.12, bigRate: 5, big: 0.35 });
       },
       viento(o, src) {
         const bp = filt('bandpass', 500, 0.8), g = gain(0.5);
@@ -145,12 +160,10 @@ const Sonido = (() => {
         };
       },
       tormenta(o, src) {
-        chain(loop('pink', src), filt('highpass', 300), filt('lowpass', 3500), gain(0.7), o);
-        chain(loop('white', src), filt('bandpass', 900, 0.7), gain(0.08), o);
-        const rain = drops(o, 12, 0.15);
+        const shower = rain(o, src, { bed: 0.45, body: 0.4, rate: 70, peak: 0.15, bigRate: 8, big: 0.4 });
         let next = ctx.currentTime + between(4, 10);
         return (until) => {
-          rain(until);
+          shower(until);
           while (next < until) {
             const lp = between(90, 180);
             burst(o, next, { kind: 'brown', attack: between(0.4, 1.2), decay: between(5, 9), peak: between(1.6, 2.4), filter: ['lowpass', lp] });
@@ -181,7 +194,7 @@ const Sonido = (() => {
       }
     };
     // Volumen relativo de cada elemento, medido para que todos queden cerca de −24 dBFS y el tono un poco por debajo.
-    const LEVEL = { lluvia: 0.88, viento: 1.53, olas: 0.65, fuego: 0.56, tormenta: 0.55, arroyo: 0.6, tone: 0.51 };
+    const LEVEL = { lluvia: 1.55, viento: 1.53, olas: 0.65, fuego: 0.56, tormenta: 0.68, arroyo: 0.6, tone: 0.51 };
 
     const live = {};
     let tone = null;
