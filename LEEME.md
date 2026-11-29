@@ -31,9 +31,13 @@ Menú → «Importar historial de Forest (CSV)…» y elige el archivo exportado
 
 Menú → «Editar etiquetas». Toca «Editar» junto a la etiqueta, escribe el nombre correcto y guarda: el cambio se aplica a todas tus sesiones, así la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, la app te avisa cuántas sesiones se van a sumar y te pide confirmar la fusión.
 
+## Sincronizar con Google Drive
+
+Menú → «Sincronizar con Google Drive». Pega la URL del receptor (Apps Script vinculado a tu hoja «Arraigo — historial de sesiones», ver `receptor/Receptor.gs`) con su clave `?k=…`. Desde ahí, cada sesión —las de Arraigo y las importadas de Forest— se envía a la hoja «Sesiones»; sin internet espera y se envía al volver la conexión. Si cambias una etiqueta, el chequeo o el motivo, la fila se actualiza en vez de duplicarse. La URL se guarda solo en el teléfono: no está en este repositorio.
+
 ## Datos
 
-- Todo se guarda en el teléfono (almacenamiento local de Safari). No hay servidor ni cuentas.
+- Todo se guarda en el teléfono (almacenamiento local de Safari). Si activas la sincronización, también se copia a tu propia hoja de Google; no hay otro servidor ni cuentas.
 - Trae **datos de ejemplo** activados para que el pronóstico tenga sentido desde el primer día. Desactívalos en Menú → «Datos de ejemplo» para usar solo tu historial real.
 - Menú → «Borrar mi historial» reinicia tus sesiones.
 - Si borras los datos de Safari o desinstalas la app, el historial se pierde.
@@ -44,4 +48,4 @@ Cambia `VERSION` en `sw.js` (por ejemplo `arraigo-v2`) cada vez que publiques ca
 
 ## Archivos
 
-`index.html`, `styles.css`, `app.js` (interfaz y modelo), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
+`index.html`, `styles.css`, `app.js` (interfaz y modelo), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `receptor/Receptor.gs` (receptor de sincronización para Google Apps Script), `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).

@@ -105,9 +105,9 @@ const AR = (() => {
 })();
 
 /* ───────── Almacenamiento local ───────── */
-const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', active: 'arraigo.active', result: 'arraigo.result', settings: 'arraigo.settings', places: 'arraigo.places' };
+const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', active: 'arraigo.active', result: 'arraigo.result', settings: 'arraigo.settings', places: 'arraigo.places', sync: 'arraigo.sync', syncSigs: 'arraigo.syncSigs' };
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
-const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} if (k === K.hist) scheduleSync(); };
 
 const DEFAULT_CFG = { tag: 'Estudiando', dur: 60, sp: 'Guayacán', place: 'Biblioteca', placeAuto: true, firstTag: null, customTags: [], deep: true };
 let cfg = { ...DEFAULT_CFG, ...read(K.cfg, {}) };
@@ -261,6 +261,7 @@ function menuHtml() {
     <button data-act="go" data-arg="forest" role="menuitem">Bosque y estadísticas</button>
     <button data-act="go" data-arg="tags" role="menuitem">Editar etiquetas</button>
     <button data-act="importForest" role="menuitem">Importar historial de Forest (CSV)…</button>
+    <button data-act="go" data-arg="sync" role="menuitem">Sincronizar con Google Drive: ${syncCfg() ? (syncCfg().lastError ? 'con error' : 'activa') : 'desactivada'}</button>
     <button data-act="toggleSeed" role="menuitem">Datos de ejemplo: ${settings.seed ? 'activados' : 'desactivados'}</button>
     ${ui.confirmClear ? `<button data-act="clearHist" role="menuitem" style="color:var(--ko)">Confirmar: borrar mi historial</button>` : `<button data-act="askClear" role="menuitem">Borrar mi historial…</button>`}
     <button data-act="relocate" role="menuitem">Volver a detectar ubicación</button>
@@ -582,7 +583,78 @@ function renameTag(from, to) {
   return changed;
 }
 
-const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags };
+/* ───────── Sincronizar con Google Drive ─────────
+   Cada sesión se envía a una hoja de Google del propio usuario (receptor en Apps Script).
+   La URL del receptor se guarda solo en este dispositivo; el repositorio no la contiene. */
+var syncTimer = null, syncing = false;
+const syncCfg = () => { const s = read(K.sync, null); return s && s.url ? s : null; };
+const syncId = (h) => (h.src === 'forest' ? 'f' : 'a') + Math.round(h.start || (h.at - (h.elapsed || 0)));
+function syncRow(h) {
+  return {
+    id: syncId(h), start: Math.round(h.start || (h.at - (h.elapsed || 0))), end: h.at,
+    tag: h.sel.tag || '', plan: h.sel.dur || '', real: Math.round((h.elapsed || 0) / 60000), ok: !!h.ok,
+    src: h.src || 'arraigo', sp: h.sel.sp || '', place: h.sel.placeName || h.sel.place || '', band: h.sel.hour || '',
+    from: h.from || '', reason: h.reason || '', feel: h.feel || '', paused: !!h.paused,
+    deep: h.src === 'forest' ? '' : h.deep !== false ? 'sí' : 'no', note: h.note || ''
+  };
+}
+const sig = (o) => { const t = JSON.stringify(o); let x = 5381; for (let i = 0; i < t.length; i++) x = ((x << 5) + x + t.charCodeAt(i)) | 0; return (x >>> 0).toString(36); };
+function pendingRows() { const sigs = read(K.syncSigs, {}); return hist().map(syncRow).filter((r) => sigs[r.id] !== sig(r)); }
+function scheduleSync(delay = 2500) { if (!syncCfg()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), delay); }
+async function postSync(url, body) {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+  let j; try { j = await res.json(); } catch (e) { throw new Error('El receptor no respondió como se esperaba (¿la URL es la de la implementación web?).'); }
+  if (!j.ok) throw new Error(j.error === 'token' ? 'La clave de la URL no coincide con la del receptor.' : j.error || 'Respuesta inválida del receptor.');
+  return j;
+}
+async function syncNow(manual) {
+  const s = syncCfg();
+  if (!s || syncing) return;
+  if (!navigator.onLine) { if (manual) { write(K.sync, { ...s, lastError: 'Sin conexión: se enviará cuando vuelva el internet.', lastTry: Date.now() }); render(); } return; }
+  syncing = true; if (ui.screen === 'sync') render();
+  try {
+    const rows = pendingRows(); let added = 0, updated = 0;
+    for (let i = 0; i < rows.length; i += 400) {
+      const chunk = rows.slice(i, i + 400);
+      const j = await postSync(s.url, { app: 'arraigo', v: 1, rows: chunk });
+      added += j.added || 0; updated += j.updated || 0;
+      const sigs = read(K.syncSigs, {}); chunk.forEach((r) => { sigs[r.id] = sig(r); }); write(K.syncSigs, sigs);
+    }
+    write(K.sync, { ...syncCfg(), lastAt: Date.now(), lastError: null, lastAdded: added, lastUpdated: updated });
+  } catch (e) {
+    const c = syncCfg(); if (c) write(K.sync, { ...c, lastError: e.message || String(e), lastTry: Date.now() });
+  } finally {
+    syncing = false;
+    if (ui.screen === 'sync' || ui.menu) render();
+  }
+}
+const fmtWhen = (t) => new Date(t).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function screenSync() {
+  const s = syncCfg(), pend = s ? pendingRows().length : 0;
+  const status = !s ? '' : syncing ? 'Enviando sesiones…'
+    : s.lastError ? `<span style="color:var(--ko)">${esc(s.lastError)}</span>`
+    : s.lastAt ? `Última sincronización: ${fmtWhen(s.lastAt)}${s.lastAdded || s.lastUpdated ? ` · ${(s.lastAdded || 0).toLocaleString('es-CO')} nuevas, ${(s.lastUpdated || 0).toLocaleString('es-CO')} actualizadas` : ''}.` : 'Aún no se ha enviado nada.';
+  return `<section class="screen">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Sincronizar con Google Drive</h1></div>
+  <div class="muted" style="font-size:13px;line-height:1.5">Arraigo envía cada sesión (las tuyas y las importadas de Forest) a tu hoja «Arraigo — historial de sesiones» en Google Drive. Así queda un respaldo y Claude puede leerla en tus revisiones mensuales. Sin internet, las sesiones esperan y se envían al volver la conexión. Si cambias una etiqueta, el chequeo o el motivo, la fila se actualiza.</div>
+  ${s ? `<div class="card" style="gap:10px">
+      <div class="row" style="gap:8px"><span class="dot" style="background:${s.lastError ? 'var(--ko)' : '#7DDB8B'}"></span><strong style="font-size:15px">${s.lastError ? 'Conectada, con error' : 'Conectada'}</strong></div>
+      <div class="muted" style="font-size:13px;line-height:1.45">${status}</div>
+      <div class="muted" style="font-size:13px">${pend ? `${pend.toLocaleString('es-CO')} ${pend === 1 ? 'sesión pendiente' : 'sesiones pendientes'} de enviar.` : 'Todo tu historial está en la hoja.'}</div>
+      <div class="grid2"><button class="btn" data-act="syncNow" ${syncing ? 'disabled' : ''}>${syncing ? 'Enviando…' : 'Sincronizar ahora'}</button>${ui.confirmUnsync ? `<button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="unsync">Confirmar</button>` : `<button class="btn ghost" data-act="askUnsync">Desconectar</button>`}</div>
+      ${ui.confirmUnsync ? '<div class="muted" style="font-size:12px">Al desconectar, Arraigo deja de enviar sesiones. La hoja y tu historial en el teléfono no se borran.</div>' : ''}
+    </div>`
+  : `<div class="card" style="gap:10px">
+      <label class="label" for="syncUrl">URL del receptor</label>
+      <form class="col" style="gap:10px" data-form="connectSync" onsubmit="return false"><input class="input" id="syncUrl" value="${esc(ui.syncDraft || '')}" placeholder="https://script.google.com/macros/s/…/exec?k=…" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="go">
+      <button type="submit" class="btn" data-act="connectSync" ${ui.syncBusy ? 'disabled' : ''}>${ui.syncBusy ? 'Comprobando…' : 'Conectar'}</button></form>
+      ${ui.syncError ? `<div class="muted" style="color:var(--ko);font-size:13px">${esc(ui.syncError)}</div>` : ''}
+      <div class="muted" style="font-size:12px">Pega la URL completa que te dio el receptor de Apps Script, incluida la parte <b>?k=</b>. Se guarda solo en este teléfono.</div>
+    </div>`}
+</section>`;
+}
+
+const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync };
 const app = document.getElementById('app');
 function render() {
   const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
@@ -597,7 +669,7 @@ function render() {
 }
 function go(screen) {
   if (ui.screen === 'tags' && screen !== 'tags') ui.notice = '';
-  Object.assign(ui, { screen, menu: false, creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '' });
+  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '' });
   if (screen === 'c1' || screen === 'c2') locate(false);
   render();
 }
@@ -670,6 +742,7 @@ document.addEventListener('visibilitychange', () => {
   } else {
     if (a) { if (!evaluate()) { holdScreen(); render(); } }
     else if (ui.screen === 'c1' || ui.screen === 'c2') { locate(false); render(); }
+    scheduleSync(1500);
   }
 });
 window.addEventListener('pagehide', () => { const a = read(K.active, null); if (a && !a.hiddenAt) write(K.active, { ...a, hiddenAt: Date.now() }); });
@@ -848,6 +921,22 @@ const A = {
     go('c1');
   },
   newSession: () => go('c1'),
+  syncNow: () => syncNow(true),
+  askUnsync: () => { ui.confirmUnsync = true; render(); },
+  unsync: () => { write(K.sync, null); write(K.syncSigs, null); ui.confirmUnsync = false; render(); },
+  connectSync: async () => {
+    const url = (ui.syncDraft || '').trim();
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?(.*&)?k=\w+/.test(url)) { ui.syncError = 'Esa no parece la URL del receptor: debe empezar por https://script.google.com/macros/s/ y terminar en /exec?k=…'; render(); return; }
+    ui.syncBusy = true; ui.syncError = ''; render();
+    try {
+      await postSync(url, { app: 'arraigo', v: 1, ping: true, rows: [] });
+      write(K.syncSigs, {});
+      write(K.sync, { url, since: Date.now() });
+      ui.syncDraft = '';
+      ui.syncBusy = false; render();
+      syncNow(true);
+    } catch (e) { ui.syncBusy = false; ui.syncError = 'No pude conectar: ' + (e.message || e); render(); }
+  },
   seeVotes: () => { ui.per = 'Mes'; ui.scrollTo = 'votos'; go('forest'); },
   pickFeel: (f) => {
     const r = read(K.result, null); if (!r) return;
@@ -883,6 +972,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'draft') { ui.draft = e.target.value; if (ui.confirmMerge) { ui.confirmMerge = false; render(); } }
   if (e.target.id === 'decl') ui.declDraft = e.target.value;
+  if (e.target.id === 'syncUrl') ui.syncDraft = e.target.value;
   if (e.target.id === 'dur') {
     cfg.dur = Number(e.target.value);
     const m = document.getElementById('durMin'), r = document.getElementById('durRange');
@@ -894,6 +984,7 @@ document.addEventListener('change', (e) => { if (e.target.id === 'dur') { saveCf
 document.addEventListener('keydown', (e) => {
   if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
   if (e.target.id === 'decl' && e.key === 'Escape') A.cancelDecl();
+  if (e.target.id === 'syncUrl' && e.key === 'Enter') { e.preventDefault(); A.connectSync(); }
   if (e.target.id === 'draft' && e.key === 'Escape') { if (ui.editTag) A.cancelRename(); else A.cancelCreate(); }
 });
 
@@ -907,4 +998,6 @@ document.addEventListener('keydown', (e) => {
     go('c1');
   }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  window.addEventListener('online', () => scheduleSync(1000));
+  scheduleSync(3000);
 })();

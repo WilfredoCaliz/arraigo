@@ -1,0 +1,82 @@
+/**
+ * Arraigo · receptor de sesiones (Google Apps Script)
+ *
+ * Recibe las sesiones que envía Arraigo y las guarda en la hoja «Sesiones»
+ * de la hoja de cálculo a la que está vinculado este script.
+ * Cada sesión tiene un id estable: si llega de nuevo (por ejemplo, tras
+ * renombrar una etiqueta), su fila se actualiza en vez de duplicarse.
+ *
+ * Instalación: Extensiones → Apps Script en la hoja «Arraigo — historial de sesiones»,
+ * pega este código, cambia CLAVE por una clave propia e implementa como
+ * «Aplicación web» (Ejecutar como: yo · Quién tiene acceso: cualquier persona).
+ * En Arraigo pega la URL /exec seguida de ?k=<tu CLAVE>.
+ */
+const CLAVE = 'CAMBIA_ESTA_CLAVE';
+const HOJA = 'Sesiones';
+const ZONA = 'America/Bogota';
+const COLUMNAS = ['id', 'inicio', 'fin', 'fecha', 'etiqueta', 'minutos_planeados', 'minutos_reales', 'resultado', 'fuente', 'especie',
+  'lugar', 'franja', 'estado_partida', 'motivo_abandono', 'chequeo', 'pausa', 'deep_focus', 'nota', 'sincronizado'];
+
+function doGet(e) {
+  return salida_({ ok: clave_(e), app: 'arraigo-receptor' });
+}
+
+function doPost(e) {
+  if (!clave_(e)) return salida_({ ok: false, error: 'token' });
+  let cuerpo;
+  try { cuerpo = JSON.parse(e.postData.contents); } catch (err) { return salida_({ ok: false, error: 'JSON inválido' }); }
+  const filas = Array.isArray(cuerpo.rows) ? cuerpo.rows : [];
+  if (cuerpo.ping || !filas.length) return salida_({ ok: true, added: 0, updated: 0 });
+
+  const candado = LockService.getScriptLock();
+  candado.waitLock(25000);
+  try {
+    const hoja = hoja_();
+    const datos = hoja.getDataRange().getValues();
+    const pos = {};
+    for (let i = 1; i < datos.length; i++) if (datos[i][0] !== '') pos[String(datos[i][0])] = i;
+    const ahora = new Date();
+    let nuevas = 0, actualizadas = 0;
+    filas.forEach((r) => {
+      if (!r || !r.id) return;
+      const fila = aFila_(r, ahora);
+      const i = pos[String(r.id)];
+      if (i != null) { datos[i] = fila; actualizadas++; }
+      else { pos[String(r.id)] = datos.length; datos.push(fila); nuevas++; }
+    });
+    const cuerpoHoja = datos.slice(1).sort((a, b) => toMs_(a[1]) - toMs_(b[1]));
+    if (cuerpoHoja.length) hoja.getRange(2, 1, cuerpoHoja.length, COLUMNAS.length).setValues(cuerpoHoja);
+    hoja.getRange(2, 2, Math.max(1, cuerpoHoja.length), 2).setNumberFormat('yyyy-mm-dd hh:mm');
+    hoja.getRange(2, COLUMNAS.length, Math.max(1, cuerpoHoja.length), 1).setNumberFormat('yyyy-mm-dd hh:mm');
+    return salida_({ ok: true, added: nuevas, updated: actualizadas, total: cuerpoHoja.length });
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+function aFila_(r, ahora) {
+  const ini = new Date(Number(r.start)), fin = new Date(Number(r.end));
+  return [
+    String(r.id), ini, fin, Utilities.formatDate(ini, ZONA, 'yyyy-MM-dd'), r.tag || '',
+    r.plan === '' || r.plan == null ? '' : Number(r.plan), Number(r.real) || 0, r.ok ? 'completada' : 'abandonada',
+    r.src || 'arraigo', r.sp || '', r.place || '', r.band || '', r.from || '', r.reason || '', r.feel || '',
+    r.paused ? 'sí' : '', r.deep || '', r.note || '', ahora
+  ];
+}
+
+function hoja_() {
+  const libro = SpreadsheetApp.getActive();
+  if (libro.getSpreadsheetTimeZone() !== ZONA) libro.setSpreadsheetTimeZone(ZONA);
+  let hoja = libro.getSheetByName(HOJA);
+  if (!hoja) {
+    const primera = libro.getSheets()[0];
+    hoja = primera.getLastRow() <= 1 ? primera.setName(HOJA) : libro.insertSheet(HOJA);
+  }
+  hoja.getRange(1, 1, 1, COLUMNAS.length).setValues([COLUMNAS]).setFontWeight('bold');
+  hoja.setFrozenRows(1);
+  return hoja;
+}
+
+const toMs_ = (v) => (v instanceof Date ? v.getTime() : Number(new Date(v)) || 0);
+const clave_ = (e) => !!(e && e.parameter && e.parameter.k === CLAVE);
+const salida_ = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
