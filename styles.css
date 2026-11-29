@@ -12,6 +12,8 @@ body{min-height:100dvh}
 button,a,input{font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button{cursor:pointer;color:inherit}
 a{color:var(--ok)}
+/* Inter solo trae 400, 500 y 600: sin esto, iOS fabrica una negrita 700 borrosa. */
+b,strong{font-weight:600}
 .screen{max-width:480px;margin:0 auto;min-height:100dvh;padding:calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-direction:column;gap:12px}
 .row{display:flex;align-items:center;gap:8px}
 .col{display:flex;flex-direction:column}
@@ -62,7 +64,7 @@ a{color:var(--ok)}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .tile{padding:10px 8px;border-radius:12px;background:var(--s1);text-align:center}
 .tile b{display:block;font-family:"Space Grotesk";font-size:20px}
-.tile span{font-size:11px;color:var(--mut)}
+.tile span{font-size:12px;color:var(--mut)}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px;border-radius:14px;background:var(--s1)}
 .tab{height:44px;border-radius:10px;border:none;background:transparent;color:var(--mut);font-size:14px}
 .tab.on{background:var(--line);color:var(--tx);font-weight:600}

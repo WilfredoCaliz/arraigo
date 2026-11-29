@@ -26,7 +26,7 @@ const AR = (() => {
   let SEED = true;
   const PARAMS = ['tag', 'dur', 'place', 'hour'];
   const NAMES = { tag: 'Etiqueta', dur: 'Duración', place: 'Lugar', hour: 'Hora' };
-  const STATES = { E: 'éxito', F: 'sesión abandonada', R: 'reinicio (más de 24 h)' };
+  const STATES = { E: 'éxito', F: 'abandono', R: 'reinicio (más de 24\u00A0h)' };
   const DUR = { keys: ['25', '45', '60', '90'], label: { '25': '10–25 min', '45': '30–45 min', '60': '50–60 min', '90': '65–120 min' }, rep: { '25': 25, '45': 45, '60': 60, '90': 90 } };
   const bucket = (d) => (d <= 25 ? '25' : d <= 45 ? '45' : d <= 60 ? '60' : '90');
   const TAGS = Object.keys(C.tag), DEMO_PLACES = Object.keys(C.place), HOURS = Object.keys(C.hour);
@@ -199,9 +199,11 @@ function activePlace() {
 }
 
 /* ───────── Tiempo y estado de partida ───────── */
-const band = (d) => { const h = d.getHours(); return h >= 5 && h < 8 ? 'Madrugada' : h >= 8 && h < 12 ? 'Mañana' : h >= 12 && h < 18 ? 'Tarde' : 'Noche'; };
+// Franjas: Madrugada 0:00–4:59 · Mañana 5:00–11:59 · Tarde 12:00–17:59 · Noche 18:00–23:59.
+const band = (d) => { const h = d.getHours(); return h < 5 ? 'Madrugada' : h < 12 ? 'Mañana' : h < 18 ? 'Tarde' : 'Noche'; };
 const hhmm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-const hm = (min) => Math.floor(min / 60) + 'h ' + String(min % 60).padStart(2, '0') + 'm';
+// «2 h 54 min» (símbolos h y min, separados del número con espacio que no se parte).
+const hm = (min) => (min >= 60 ? Math.floor(min / 60) + '\u00A0h ' + String(min % 60).padStart(2, '0') : String(min % 60)) + '\u00A0min';
 const pct = (p) => Math.round(p * 100);
 const startState = () => { const last = read(K.last, null); if (!last) return 'R'; return Date.now() - last.at > 24 * 3600 * 1000 ? 'R' : last.state; };
 
@@ -221,6 +223,9 @@ const I = {
   root: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M12 12c-3 1-5 4-6 8"/><path d="M12 12c3 1 5 4 6 8"/><path d="M12 12v9"/></svg>',
   share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>'
 };
+/* Flecha dibujada: el subconjunto latino de Inter y Space Grotesk no trae «→». */
+const ARW = '<svg width="0.9em" height="0.9em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="a" style="vertical-align:-0.1em"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+const arw = (s) => esc(s).replace(/→/g, ARW);
 /* Íconos de los sonidos de sesión (trazo, color del texto). */
 const svgS = (d, size = 26) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const SND_ICON = {
@@ -237,7 +242,7 @@ const SND_ICON = {
 };
 const chip = (label, on, act, arg, extra = '') => `<button class="chip ${on ? 'on' : ''} ${extra}" data-act="${act}" data-arg="${esc(arg)}" aria-pressed="${on}">${esc(label)}</button>`;
 const tree = (color, color2, size, label) => `<svg width="${size}" height="${size}" viewBox="0 0 220 220" role="img" aria-label="${esc(label)}"><rect x="0" y="128" width="220" height="92" fill="#1E3026"/><path d="M0 128 H220" stroke="#3B5A48" stroke-width="2"/><path d="M110 128 C108 150 96 162 80 176 M110 128 C112 152 126 164 142 180 M110 128 V196 M102 150 C92 156 84 152 74 160 M118 150 C130 158 140 152 150 160" stroke="#5E7F6B" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="105" y="84" width="10" height="44" rx="3" fill="#8A6A4A"/><circle cx="110" cy="72" r="30" fill="${color}"/><circle cx="88" cy="88" r="18" fill="${color}"/><circle cx="132" cy="88" r="18" fill="${color2}"/></svg>`;
-const identity = (tag, lead = ['Hoy decides quién eres', 'Hoy eres alguien que ', 'Hoy decides ser: ']) => {
+const identity = (tag, lead = ['Hoy decides quién eres', 'Hoy eres alguien que ', 'Hoy eliges: ']) => {
   const v = tag && AR.verbOf(tag);
   return !tag ? esc(lead[0]) + '.' : v ? esc(lead[1]) + `<span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : esc(lead[2]) + `<span style="color:var(--ok);font-weight:600">${esc(tag)}</span>.`;
 };
@@ -266,7 +271,7 @@ const allTags = () => {
    La duración se aplica con botón. El lugar, solo si el GPS confirma que estás allí (y entonces el lugar vuelve a
    automático por GPS). Si no lo confirma, el lugar queda como texto y el botón aplica solo la duración, con su propio
    porcentaje. Seguir un consejo nunca copia coordenadas a otro lugar. */
-const pc = (n) => n + '\u00A0%';
+const pc = (n) => n + '\u00A0%', TH = Math.round(AR.THRESHOLD * 100);
 function advice(sel, from, h) {
   const nowP = AR.forecast(sel, from, h).P, sg = AR.suggest(sel, from, h, placeNames());
   if (!sg) return { nowP, sg: null, apply: null };
@@ -313,8 +318,8 @@ function screenC1() {
     <div class="avatar" role="img" aria-label="Perfil">W</div>
     ${ui.menu ? menuHtml() : ''}
   </div>
-  ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:32px;height:32px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
-  ${!standalone && !settings.installHidden ? `<div class="banner">${I.share}<div class="grow">Instala Arraigo: en Safari toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>.</div><button class="iconbtn" style="width:32px;height:32px;border:none;background:transparent" data-act="hideInstall" aria-label="Cerrar aviso">×</button></div>` : ''}
+  ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
+  ${!standalone && !settings.installHidden ? `<div class="banner">${I.share}<div class="grow">Instala Arraigo: en Safari toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>.</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideInstall" aria-label="Cerrar aviso">×</button></div>` : ''}
   <div class="col" style="gap:4px">
     <div class="eyebrow">Arraigo · Configurar sesión · 1 de 2</div>
     <h1 class="h1">Tú decides quién eres</h1>
@@ -336,11 +341,11 @@ function screenC1() {
   <div class="card">
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">
       <div class="col" style="gap:4px"><div class="label">Pronóstico de Markov</div><div class="muted">Vienes de <span style="color:${fromColor};font-weight:600">${c.from} · ${AR.STATES[c.from]}</span></div></div>
-      <div style="text-align:right"><div class="big-num" style="font-size:40px;font-weight:700;color:${c.pct >= 60 ? 'var(--ok)' : 'var(--ko)'}">${c.pct}%</div><div class="muted" style="margin-top:4px">de éxito · ${100 - c.pct}% fracaso</div></div>
+      <div style="text-align:right"><div class="big-num" style="font-size:40px;font-weight:700;color:${c.pct >= TH ? 'var(--ok)' : 'var(--ko)'}">${pc(c.pct)}</div><div class="muted" style="margin-top:4px">de éxito · ${pc(100 - c.pct)} de abandono</div></div>
     </div>
-    <div class="bar"><div style="width:${c.pct}%;background:${c.pct >= 60 ? 'var(--ok)' : 'var(--ko)'}"></div></div>
-    <div class="col" style="gap:4px">${c.f.contribs.map((x) => { const w = Math.min(Math.round(Math.abs(x.d) * 55), 60); return `<div class="contrib"><div style="color:var(--tx2)">${x.name}</div><div class="diverge"><div class="half" style="justify-content:flex-end"><div style="height:8px;border-radius:4px 0 0 4px;width:${x.d < 0 ? w : 0}px;background:var(--ko)"></div></div><div class="axis"></div><div class="half"><div style="height:8px;border-radius:0 4px 4px 0;width:${x.d > 0 ? w : 0}px;background:var(--ok)"></div></div></div><div class="v">${x.known ? pct(x.p) + '%' : 'sin historial'}</div></div>`; }).join('')}</div>
-    <div class="muted">Verde ayuda · naranja resta · umbral 60%${AR.seed() ? ' · incluye datos de ejemplo' : ''}</div>
+    <div class="bar"><div style="width:${c.pct}%;background:${c.pct >= TH ? 'var(--ok)' : 'var(--ko)'}"></div></div>
+    <div class="col" style="gap:4px">${c.f.contribs.map((x) => { const w = Math.min(Math.round(Math.abs(x.d) * 55), 60); return `<div class="contrib"><div style="color:var(--tx2)">${x.name}</div><div class="diverge"><div class="half" style="justify-content:flex-end"><div style="height:8px;border-radius:4px 0 0 4px;width:${x.d < 0 ? w : 0}px;background:var(--ko)"></div></div><div class="axis"></div><div class="half"><div style="height:8px;border-radius:0 4px 4px 0;width:${x.d > 0 ? w : 0}px;background:var(--ok)"></div></div></div><div class="v">${x.known ? pc(pct(x.p)) : 'sin historial'}</div></div>`; }).join('')}</div>
+    <div class="muted">Verde ayuda · naranja resta · umbral ${pc(TH)}${AR.seed() ? ' · incluye datos de ejemplo' : ''}</div>
   </div>
   <button class="btn big cta" data-act="go" data-arg="c2">Continuar</button>
 </section>`;
@@ -368,7 +373,7 @@ function createRow(act, aria, ph, max) {
 
 function screenC2() {
   const c = context();
-  const adv = c.pct < 60 ? advice(c.sel, c.from, c.h) : null, sg = adv && adv.sg;
+  const adv = c.pct < TH ? advice(c.sel, c.from, c.h) : null, sg = adv && adv.sg;
   const showNew = cfg.placeAuto && gps.status === 'ok' && !c.ap.place;
   const chips = placeNames().map((p) => chip(p, c.ap.place === p, 'pickPlace', p)).join('');
   return `<section class="screen" style="gap:14px">
@@ -376,7 +381,7 @@ function screenC2() {
   <div class="col" style="gap:8px">
     <div class="row" style="justify-content:space-between"><span class="label">Duración</span><span style="font-size:13px"><strong id="durMin" style="color:var(--ok)">${cfg.dur} min</strong> · tramo <span id="durRange">${AR.DUR.label[AR.bucket(cfg.dur)]}</span></span></div>
     <input type="range" id="dur" min="10" max="120" step="5" value="${cfg.dur}" aria-label="Duración de la sesión en minutos">
-    <div class="row muted" style="justify-content:space-between;font-size:11px"><span>10 min</span><span>Pasos de 5 min</span><span>120 min</span></div>
+    <div class="row muted" style="justify-content:space-between;font-size:12px"><span>10 min</span><span>Pasos de 5 min</span><span>120 min</span></div>
   </div>
   <div class="col" style="gap:8px">
     <div class="label">Especie</div>
@@ -391,7 +396,7 @@ function screenC2() {
   <div class="card" style="flex-direction:row;align-items:center;gap:12px;border-radius:14px;padding:12px 14px">${I.clock.replace('width="14" height="14"', 'width="18" height="18"')}<div class="col grow" style="gap:2px"><span style="font-size:13px;font-weight:600">Hora de inicio: ${hhmm(c.now)} · ${band(c.now)}</span><span class="muted">Se registra sola al plantar</span></div></div>
   ${soundCard()}
   ${sg ? `<div class="card warn"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">Pronóstico de <strong>${pc(c.pct)}</strong>. ${adviceHtml(adv)}</div>${adv.apply ? `<button class="btn warn" data-act="applyFix">${adv.apply.changes.length === sg.changes.length ? 'Aplicar sugerencia' : 'Aplicar duración · ' + pc(pct(adv.apply.P))}</button>` : ''}</div>` : ''}
-  <button class="btn big cta" data-act="plant">${c.pct >= 60 ? 'Plantar · ' + c.pct + '% de éxito' : 'Plantar de todos modos'}</button>
+  <button class="btn big cta" data-act="plant">${c.pct >= TH ? 'Plantar · ' + pc(c.pct) + ' de éxito' : 'Plantar de todos modos'}</button>
 </section>`;
 }
 
@@ -425,8 +430,8 @@ function deepBanner(a, v) {
   const shackle = deep ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.5-2';
   return `<div class="row" style="width:100%;gap:10px;padding:6px 6px 6px 14px;border-radius:14px;background:var(--s1);border:1px solid var(--line)">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${deep ? '#7DDB8B' : '#9FB5A7'}" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${shackle}"/></svg>
-    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600">${deep ? 'Deep Focus activo' : 'Deep Focus desactivado'}</span><span class="muted" id="plDeepSub">${deepSub(a, v)}</span></div>
-    <button class="switch ${deep ? 'on' : ''}" data-act="toggleDeep" role="switch" aria-checked="${deep}" aria-label="Deep Focus" aria-disabled="${locked}" ${locked ? 'disabled' : ''}><span></span></button>
+    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600">${deep ? 'Enfoque profundo activo' : 'Enfoque profundo desactivado'}</span><span class="muted" id="plDeepSub">${deepSub(a, v)}</span></div>
+    <button class="switch ${deep ? 'on' : ''}" data-act="toggleDeep" role="switch" aria-checked="${deep}" aria-label="Enfoque profundo" aria-disabled="${locked}" ${locked ? 'disabled' : ''}><span></span></button>
   </div>`;
 }
 /* Valores de la sesión en curso. `key` resume lo que cambia la estructura de la pantalla: si no cambia,
@@ -465,13 +470,13 @@ function screenPlant() {
   const vv = plantVals(a, Date.now()), { left, prog, paused, used, inGrace, pauseLeft } = vv;
   ui._plantKey = vv.key;
   const v = a.sel.tag && AR.verbOf(a.sel.tag);
-  const quitRow = `<div class="row" style="width:100%;gap:10px;align-items:stretch"><button class="btn danger big quit" data-act="askQuit"><span>Rendirse</span><small>el árbol muere</small></button>${pauseSwitch(paused, used, pauseLeft)}</div>`;
-  const wakeNote = wakeFail && a.deep !== false && !paused ? `<div class="card warn" style="gap:4px;padding:10px 14px;width:100%"><span style="font-size:13px;line-height:1.45;color:#F5D9CF">Este iPhone no deja mantener la pantalla encendida (hace falta iOS 18.4 o posterior). Si se apaga, cuenta como salir: sube el bloqueo automático en Ajustes › Pantalla y brillo, o desactiva Deep Focus en los primeros ${GRACE} s.</span></div>` : '';
+  const quitRow = `<div class="row" style="width:100%;gap:10px;align-items:stretch"><button class="btn danger big quit" data-act="askQuit"><span>Rendirme</span><small>el árbol se seca</small></button>${pauseSwitch(paused, used, pauseLeft)}</div>`;
+  const wakeNote = wakeFail && a.deep !== false && !paused ? `<div class="card warn" style="gap:4px;padding:10px 14px;width:100%"><span style="font-size:13px;line-height:1.45;color:#F5D9CF">Este iPhone no deja mantener la pantalla encendida (hace falta iOS 18.4 o posterior). Si se apaga, cuenta como salir: sube el bloqueo automático en Ajustes › Pantalla y brillo, o desactiva Enfoque profundo en los primeros ${GRACE} s.</span></div>` : '';
   return `<section class="screen" style="align-items:center;gap:16px">
   ${paused ? pauseBanner() : deepBanner(a, vv)}
   ${wakeNote}
   <div class="row" style="flex-wrap:wrap;justify-content:center">
-    <span class="pill">${esc(a.sel.tag || 'Sin etiqueta')}</span><span class="pill">${esc(a.sel.placeName)}</span><span class="pill">${esc(a.sel.hour)}</span><span class="pill" style="background:var(--s2);color:${a.pct >= 60 ? 'var(--ok)' : 'var(--ko)'};font-weight:600">Pronóstico ${a.pct}%</span>
+    <span class="pill">${esc(a.sel.tag || 'Sin etiqueta')}</span><span class="pill">${esc(a.sel.placeName)}</span><span class="pill">${esc(a.sel.hour)}</span><span class="pill" style="background:var(--s2);color:${a.pct >= TH ? 'var(--ok)' : 'var(--ko)'};font-weight:600">Pronóstico ${pc(a.pct)}</span>
   </div>
   <svg width="280" height="280" viewBox="0 0 300 300" role="img" aria-label="${paused ? 'Sesión en pausa' : 'Árbol de la sesión'}">
     <circle cx="150" cy="150" r="140" fill="#16241C" stroke="#2B4235" stroke-width="8"/>
@@ -487,7 +492,7 @@ function screenPlant() {
     ? `<div class="big-num" id="plTime" style="font-size:64px;color:var(--amber)" role="timer" aria-label="Tiempo que queda de pausa">${mmss(pauseLeft)}</div>
   <div class="col" style="align-items:center;gap:4px;text-align:center;max-width:310px"><span style="font-size:15px;color:var(--tx2);line-height:1.5">La sesión sigue en <b class="big-num" id="plLeft" style="font-size:15px;color:var(--tx)">${mmss(left)}</b> cuando vuelvas.</span><span class="muted" style="font-size:13px">Al terminar la pausa, la sesión se reanuda sola.</span></div>`
     : `<div class="big-num" id="plTime" style="font-size:64px" role="timer" aria-label="Tiempo restante">${mmss(left)}</div>
-  <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5;max-width:300px">${!a.sel.tag ? 'Cada minuto confirma quién decides ser.' : v ? `Cada minuto confirma que eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : `Cada minuto confirma que decides ser: <span style="color:var(--ok);font-weight:600">${esc(a.sel.tag)}</span>.`}</div>`}
+  <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5;max-width:300px">${!a.sel.tag ? 'Cada minuto confirma quién decides ser.' : v ? `Cada minuto confirma que eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : `Cada minuto confirma que eliges: <span style="color:var(--ok);font-weight:600">${esc(a.sel.tag)}</span>.`}</div>`}
   <div class="col" style="width:100%;gap:10px;margin-top:auto">
     ${soundBar(a, paused)}
     ${inGrace ? `<button class="btn ghost big" data-act="cancelGrace">Cancelar sin penalización (<span id="plGraceN">${GRACE - vv.el}</span>)</button>`
@@ -534,7 +539,7 @@ function screenWin() {
   const feels = feelList();
   const row = (k, v, name) => { const c = AR.counts(k, v, s, before) || [0, 0]; return [name + ', desde ' + s, c[0] + '/' + c[1], (c[0] + 1) + '/' + (c[1] + 1)]; };
   const [ge, gn] = AR.global(s, before);
-  const rows = [row('tag', sel.tag, sel.tag || 'Sin etiqueta'), row('place', sel.place, sel.placeName), [s === 'E' ? 'Continuidad P(E→E)' : s === 'F' ? 'Recuperación P(F→E)' : 'Reinicio P(R→E)', gn ? Math.round(100 * ge / gn) + '%' : '—', Math.round(100 * (ge + 1) / (gn + 1)) + '%']];
+  const rows = [row('tag', sel.tag, sel.tag || 'Sin etiqueta'), ...(sel.place ? [row('place', sel.place, sel.placeName)] : []), [s === 'E' ? 'Continuidad P(E→E)' : s === 'F' ? 'Recuperación P(F→E)' : 'Reinicio P(R→E)', gn ? pc(Math.round(100 * ge / gn)) : '—', pc(Math.round(100 * (ge + 1) / (gn + 1)))]];
   const color = AR.SPECIES[sel.sp] || '#7DDB8B', v = sel.tag && AR.verbOf(sel.tag);
   return `<section class="screen">
   <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ok)">Sesión completada · ${sel.dur} min</div><h1 class="h1" style="font-size:30px">Tu árbol echó raíces</h1></div>
@@ -543,10 +548,10 @@ function screenWin() {
     <div class="row" style="justify-content:space-between;gap:8px"><span class="row" style="gap:8px">${I.vote.replace(/14/g, '20')}<span class="label">Un voto más por</span></span>${comeback ? '<span class="pill ok-outline">Voto de regreso</span>' : ''}</div>
     <div class="who">${esc(whoPhrase(sel.tag))}</div>
     <div class="col" style="gap:6px">
-      <div class="row" style="justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums"><span style="color:var(--tx2)">Este mes: <b style="color:var(--tx)">${mv} ${mv === 1 ? 'voto' : 'votos'}</b> en ${mn} ${mn === 1 ? 'sesión' : 'sesiones'}</span><span style="color:var(--ok);font-weight:600">${mp} %</span></div>
+      <div class="row" style="justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums"><span style="color:var(--tx2)">Este mes: <b style="color:var(--tx)">${mv} ${mv === 1 ? 'voto' : 'votos'}</b> en ${mn} ${mn === 1 ? 'sesión' : 'sesiones'}</span><span style="color:var(--ok);font-weight:600">${pc(mp)}</span></div>
       <div class="bar"><div style="width:${mp}%;background:var(--ok)"></div></div>
       <div class="muted">No necesitas unanimidad: necesitas mayoría.</div>
-      ${comeback ? '<div class="muted" style="color:var(--tx2)">Volviste justo después de abandonar: esto es lo que sube tu recuperación P(F→E).</div>' : ''}
+      ${comeback ? `<div class="muted" style="color:var(--tx2)">Volviste justo después de abandonar: esto es lo que sube tu recuperación P(F${ARW}E).</div>` : ''}
     </div>
   </div>
   <div class="col" style="gap:8px">
@@ -556,7 +561,7 @@ function screenWin() {
   </div>
   <div class="card" style="border-radius:16px;padding:14px 16px">
     <div class="row" style="justify-content:space-between"><span class="label">Tu grafo aprendió</span><span class="pill" style="padding:4px 10px;background:var(--s2);color:var(--ok);font-size:12px;font-weight:600">Nuevo estado: E</span></div>
-    <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${rows.map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ok);font-weight:600">→ ${c}</span>`).join('')}</div>
+    <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${rows.map(([a, b, c]) => `<span style="color:var(--tx2)">${arw(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ok);font-weight:600">${ARW} ${c}</span>`).join('')}</div>
   </div>
   <div class="muted" style="text-align:center">${esc(sel.placeName)} · ${esc(d.r.startTime || '')} · ${esc(sel.sp || '')}${entry.paused ? ' · con pausa' : ''}</div>
   <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" data-act="go" data-arg="law">Continuar</button></div>
@@ -570,22 +575,22 @@ function screenLose() {
   const after = hist().slice(0, r.idx + 1);
   const adv = advice(sel, 'F', after), sg = adv.sg, P = adv.nowP;
   const ap = adv.apply, apPlace = ap && ap.changes.find((x) => x.k === 'place'), apDur = ap && ap.changes.find((x) => x.k === 'dur');
-  const okCol = (p) => (pct(p) >= 60 ? 'var(--ok)' : 'var(--ko)');
+  const okCol = (p) => (pct(p) >= TH ? 'var(--ok)' : 'var(--ko)');
   const reasons = ['Notificación', 'Cansancio', 'Interrupción', 'Otra app', 'Otro'];
   const rec = recovery(hist().slice(0, r.idx)), recP = rec.n ? Math.round(100 * rec.ok / rec.n) : null;
   return `<section class="screen">
-  <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ko)">Sesión abandonada · ${min < 1 ? 'menos de 1' : min} de ${sel.dur} min</div><h1 class="h1" style="font-size:30px">El árbol se secó</h1></div>
+  <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ko)">Sesión abandonada · ${min < 1 ? 'menos de 1 min' : min + ' min'} de ${sel.dur}</div><h1 class="h1" style="font-size:30px">El árbol se secó</h1></div>
   <div style="align-self:center;width:180px;height:180px;border-radius:50%;background:#1A1714;border:1px solid #3A302A;overflow:hidden"><svg width="180" height="180" viewBox="0 0 240 240" role="img" aria-label="Árbol seco con raíces cortas"><rect x="0" y="140" width="240" height="100" fill="#221D19"/><path d="M0 140 H240" stroke="#4A3D34" stroke-width="2"/><path d="M120 140 C116 152 106 160 94 166 M120 140 C124 154 134 160 146 166 M120 140 V172" stroke="#6E5A4C" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M120 140 V92 M120 112 L98 90 M120 104 L144 82 M98 90 L90 74 M144 82 L156 70 M120 92 L112 70" stroke="#7A6352" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div>
   <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5">No es un voto en contra de quien eres.<br>Es información sobre qué te sacó.</div>
   <div class="col" style="gap:8px"><div class="label">¿Qué te sacó de la sesión?</div><div class="row" style="flex-wrap:wrap">${reasons.map((x) => chip(x, r.reason === x, 'pickReason', x, 'ko')).join('')}</div></div>
   <div class="card vote" style="gap:8px">
     <div class="row" style="gap:8px">${I.comeback}<span class="label">Tu regreso</span></div>
-    <div style="font-size:15px;line-height:1.45">${recP != null && rec.n >= 5 ? `Después de abandonar, completas la siguiente sesión el <b style="color:var(--ok)">${recP} %</b> de las veces.` : 'Después de abandonar, lo que más pesa es la siguiente sesión.'}</div>
+    <div style="font-size:15px;line-height:1.45">${recP != null && rec.n >= 5 ? `Después de abandonar, completas la siguiente sesión el <b style="color:var(--ok)">${pc(recP)}</b> de las veces.` : 'Después de abandonar, lo que más pesa es la siguiente sesión.'}</div>
     <div class="muted">Nunca falles dos veces. La próxima sesión vale un voto de regreso.${recP != null && rec.n >= 5 ? ` · ${rec.n.toLocaleString('es-CO')} veces en tu historial` : ''}</div>
   </div>
   <div class="card" style="border-radius:16px;padding:14px 16px">
     <div class="row" style="justify-content:space-between"><span class="label">Tu grafo aprendió</span><span class="pill" style="padding:4px 10px;background:#2A1F1A;color:var(--ko);font-size:12px;font-weight:600">Nuevo estado: F</span></div>
-    <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${[row('dur', sel.dur, AR.DUR.label[AR.bucket(sel.dur)]), row('place', sel.place, sel.placeName)].map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ko);font-weight:600">→ ${c}</span>`).join('')}</div>
+    <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${[row('dur', sel.dur, AR.DUR.label[AR.bucket(sel.dur)]), ...(sel.place ? [row('place', sel.place, sel.placeName)] : [])].map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ko);font-weight:600">${ARW} ${c}</span>`).join('')}</div>
     <div style="font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line)">Próxima sesión: con la misma configuración, tu pronóstico es <strong style="color:${okCol(P)}">${pc(pct(P))}</strong>.${sg ? ' ' + adviceHtml(adv, okCol) : ''}</div>
   </div>
   <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" style="font-size:14px;padding:0 10px" data-act="retry">${!ap ? 'Volver a intentar' : apPlace ? 'Intentar en ' + esc(apPlace.label) : 'Probar con ' + apDur.v + ' min'}</button></div>
@@ -636,7 +641,7 @@ function screenLaw() {
   const idx = info.pool.indexOf(n), seen = lawStore().seen[info.key] || {};
   let heading, lead, why;
   if (!ok) {
-    heading = !tag ? 'Sigues decidiendo quién eres' : v ? 'Sigues siendo alguien que ' + esc(v) : 'Sigues decidiendo ser: ' + esc(tag);
+    heading = !tag ? 'Sigues decidiendo quién eres' : v ? 'Sigues siendo alguien que ' + esc(v) : 'Sigues eligiendo: ' + esc(tag);
     lead = 'Un abandono no borra quién eres. Es información, y esta ley es para volver.';
     why = 'Ley de regreso ' + (idx + 1) + ' de ' + info.pool.length;
   } else if (info.kind === 'tag') {
@@ -652,7 +657,7 @@ function screenLaw() {
   const segBtn = (k, label) => `<button class="seg ${side === k ? 'on' : ''}" style="${side === k ? 'background:' + accent : ''}" data-act="lawSide" data-arg="${k}" aria-pressed="${side === k}">${label}</button>`;
   return `<section class="screen" style="gap:14px">
   <div class="col" style="gap:6px">
-    <div class="row" style="gap:8px;color:${accent}">${I.root}<span class="eyebrow" style="color:${accent}">${ok ? 'Sesión completada' : 'Sesión abandonada'} · ${esc(name)} · ${ok ? sel.dur + ' min' : (min < 1 ? 'menos de 1' : min) + ' de ' + sel.dur + ' min'}</span></div>
+    <div class="row" style="gap:8px;color:${accent}">${I.root}<span class="eyebrow" style="color:${accent}">${ok ? 'Sesión completada' : 'Sesión abandonada'} · ${esc(name)} · ${ok ? sel.dur + ' min' : (min < 1 ? 'menos de 1 min' : min + ' min') + ' de ' + sel.dur}</span></div>
     <h1 class="h1">${heading}</h1>
     <div style="font-size:14px;color:var(--tx2);line-height:1.45">${lead}</div>
   </div>
@@ -704,7 +709,7 @@ function screenForest() {
   const lab = (x) => (k === 'dur' ? AR.DUR.label[x] : x);
   const val = keys.includes(ui.val) ? ui.val : keys[0];
   const pr = (x, st) => { const p = AR.pk(k, k === 'dur' ? AR.DUR.rep[x] : x, st, h); return p == null ? null : pct(p); };
-  const f = (p) => (p == null ? '—' : p + '%'), cf = (p) => (p == null ? '—' : 100 - p + '%');
+  const f = (p) => (p == null ? '—' : pc(p)), cf = (p) => (p == null ? '—' : pc(100 - p));
   const ee = pr(val, 'E'), fe = pr(val, 'F'), re = pr(val, 'R');
   let best = null, worst = null;
   keys.forEach((x) => { const a = pr(x, 'E'), b = pr(x, 'F'); if (a != null && (best == null || a > pr(best, 'E'))) best = x; if (b != null && (worst == null || b < pr(worst, 'F'))) worst = x; });
@@ -713,7 +718,7 @@ function screenForest() {
   <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Bosque y estadísticas</h1></div>
   <div class="tabs">${['Día', 'Mes', 'Año'].map((p) => `<button class="tab ${ui.per === p ? 'on' : ''}" data-act="per" data-arg="${p}" aria-pressed="${ui.per === p}">${p}</button>`).join('')}</div>
   <div class="forest" role="img" aria-label="Bosque: ${v} árboles vivos y ${s} secos">${cells}</div>
-  <div class="tiles"><div class="tile"><b style="color:var(--ok)">${v.toLocaleString('es-CO')}</b><span>vivos</span></div><div class="tile"><b style="color:var(--ko)">${s}</b><span>secos</span></div><div class="tile"><b>${v + s ? Math.round(100 * v / (v + s)) : 0}%</b><span>éxito</span></div><div class="tile"><b>${ui.per === 'Año' ? Math.floor(min / 60) + 'h' : hm(min)}</b><span>enfoque</span></div></div>
+  <div class="tiles"><div class="tile"><b style="color:var(--ok)">${v.toLocaleString('es-CO')}</b><span>vivos</span></div><div class="tile"><b style="color:var(--ko)">${s}</b><span>secos</span></div><div class="tile"><b>${pc(v + s ? Math.round(100 * v / (v + s)) : 0)}</b><span>éxito</span></div><div class="tile"><b>${ui.per === 'Año' ? Math.floor(min / 60).toLocaleString('es-CO') + '\u00A0h' : hm(min)}</b><span>enfoque</span></div></div>
   ${votesSection(ph)}
   <div class="col" style="gap:4px"><h2 class="h2" style="font-size:20px">Grafo de Markov por parámetro</h2><div class="muted" style="font-size:13px">Elige parámetro y valor · mismo modelo del pronóstico</div></div>
   <div class="grid4" style="gap:6px">${Object.keys(PAR).map((p) => `<button class="chip ${ui.par === p ? 'on' : ''}" style="width:100%;padding:0;font-size:13px;border-radius:12px" data-act="par" data-arg="${p}">${p}</button>`).join('')}</div>
@@ -725,16 +730,16 @@ function screenForest() {
     <line x1="154" y1="184" x2="106" y2="136" stroke="#7DDB8B" stroke-width="1.8" marker-end="url(#ah)"/><line x1="196" y1="184" x2="244" y2="136" stroke="#EE8A6B" stroke-width="1.8" marker-end="url(#ah)"/>
     ${T(80, 22, 'middle', '#7DDB8B', f(ee))}${T(270, 22, 'middle', '#EE8A6B', cf(fe))}${T(175, 90, 'middle', '#EE8A6B', cf(ee))}${T(175, 142, 'middle', '#7DDB8B', f(fe))}${T(124, 176, 'end', '#7DDB8B', f(re))}${T(226, 176, 'start', '#EE8A6B', cf(re))}
     <circle cx="80" cy="110" r="34" fill="#1E3026" stroke="#7DDB8B" stroke-width="1.5"/><circle cx="270" cy="110" r="34" fill="#2A1F1A" stroke="#EE8A6B" stroke-width="1.5"/><circle cx="175" cy="208" r="30" fill="#1E2621" stroke="#5E7F6B" stroke-width="1.5"/>
-    <text x="80" y="108" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">E</text><text x="80" y="125" text-anchor="middle" fill="#9FB5A7" font-size="11">éxito</text>
-    <text x="270" y="108" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">F</text><text x="270" y="125" text-anchor="middle" fill="#9FB5A7" font-size="11">fracaso</text>
-    <text x="175" y="206" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">R</text><text x="175" y="222" text-anchor="middle" fill="#9FB5A7" font-size="11">reinicio</text>
+    <text x="80" y="108" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">E</text><text x="80" y="125" text-anchor="middle" fill="#9FB5A7" font-size="12">éxito</text>
+    <text x="270" y="108" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">F</text><text x="270" y="125" text-anchor="middle" fill="#9FB5A7" font-size="12">abandono</text>
+    <text x="175" y="206" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">R</text><text x="175" y="222" text-anchor="middle" fill="#9FB5A7" font-size="12">reinicio</text>
   </svg></div>
   <div class="card" style="padding:16px;gap:12px"><div class="row label" style="justify-content:space-between"><span>P(éxito) por ${ui.par.toLowerCase()}</span><span>desde E · desde F</span></div>
     ${keys.map((x) => { const a = pr(x, 'E'), b = pr(x, 'F'); return `<div class="prow"><div style="font-weight:${x === val ? 600 : 400}">${esc(lab(x))}</div><div class="bar" style="height:10px"><div style="height:10px;width:${a || 0}%;background:${x === val ? '#7DDB8B' : '#5E7F6B'}"></div></div><div class="v">${f(a)} · ${f(b)}</div></div>`; }).join('')}
   </div>
-  ${best != null ? `<div class="card" style="background:var(--s2);border:none;border-radius:16px;gap:6px"><div class="eyebrow" style="color:var(--ok)">Tu 20% que rinde</div><div style="font-size:14px;line-height:1.5">En ${ui.par.toLowerCase()}, <strong>${esc(lab(best))}</strong> es tu mejor valor (${pr(best, 'E')}% tras un éxito).${worst != null ? ` <strong>${esc(lab(worst))}</strong> es el más frágil: tras un fracaso solo llegas al ${pr(worst, 'F')}%.` : ''}</div></div>` : `<div class="muted">Aún no hay historial para este parámetro. Cada sesión que termines llenará este grafo.</div>`}
-  <div class="card" style="padding:16px"><div class="row label" style="justify-content:space-between"><span>Tu matriz global</span><span>éxito · fracaso · sesiones</span></div>
-    ${['E', 'F', 'R'].map((st) => { const [e, n] = AR.global(st, h); const p = n ? Math.round(100 * e / n) : null; return `<div class="prow"><div>Desde ${st}</div><div class="bar" style="height:10px;background:#4A3A33"><div style="height:10px;width:${p || 0}%;background:#7DDB8B"></div></div><div class="v">${p == null ? '—' : p + '% · ' + (100 - p) + '%'} · ${n}</div></div>`; }).join('')}
+  ${best != null ? `<div class="card" style="background:var(--s2);border:none;border-radius:16px;gap:6px"><div class="eyebrow" style="color:var(--ok)">Tu 20 % que rinde</div><div style="font-size:14px;line-height:1.5">Por ${ui.par.toLowerCase()}: <strong>${esc(lab(best))}</strong> es tu mejor valor (${pc(pr(best, 'E'))} tras un éxito).${worst != null ? ` <strong>${esc(lab(worst))}</strong> es el más frágil: tras un abandono solo llegas al ${pc(pr(worst, 'F'))}.` : ''}</div></div>` : `<div class="muted">Aún no hay historial para este parámetro. Cada sesión que termines llenará este grafo.</div>`}
+  <div class="card" style="padding:16px"><div class="row label" style="justify-content:space-between"><span>Tu matriz global</span><span>éxito · abandono · sesiones</span></div>
+    ${['E', 'F', 'R'].map((st) => { const [e, n] = AR.global(st, h); const p = n ? Math.round(100 * e / n) : null; return `<div class="prow"><div>Desde ${st}</div><div class="bar" style="height:10px;background:#4A3A33"><div style="height:10px;width:${p || 0}%;background:#7DDB8B"></div></div><div class="v">${p == null ? '—' : pc(p) + ' · ' + pc(100 - p)} · ${n}</div></div>`; }).join('')}
     <div class="muted">Probabilidad de que la siguiente sesión termine en éxito según cómo terminó la anterior. Se actualiza con cada árbol.</div>
   </div>
 </section>`;
@@ -757,7 +762,7 @@ function votesSection(ph) {
       ${ids.map((x) => `<div class="vrow"><span class="vwho">${esc(whoLabel(x.tag))}</span><span class="vbar" role="img" aria-label="${x.a + x.f} votos (${x.a} en Arraigo, ${x.f} de Forest) en ${x.n} sesiones"><i style="width:${w(x.a)};background:#7DDB8B"></i><i style="width:${w(x.f)};background:#3F8A50"></i><i style="width:${w(x.n - x.a - x.f)};background:#6B4A3C"></i></span><span class="v">${(x.a + x.f).toLocaleString('es-CO')}/${x.n.toLocaleString('es-CO')}</span></div>`).join('')}
     </div>
     <div class="grid2">
-      <div class="tile" style="text-align:left;padding:12px"><b style="color:var(--ok);font-size:24px">${Math.round(100 * votes / sessions)} %</b><span style="font-size:12px;line-height:1.35;display:block">Tu mayoría: ${votes.toLocaleString('es-CO')} ${votes === 1 ? 'voto' : 'votos'} en ${sessions.toLocaleString('es-CO')} ${sessions === 1 ? 'sesión' : 'sesiones'}${fromForest ? ' · ' + fromForest.toLocaleString('es-CO') + ' de Forest' : ''}</span></div>
+      <div class="tile" style="text-align:left;padding:12px"><b style="color:var(--ok);font-size:24px">${pc(Math.round(100 * votes / sessions))}</b><span style="font-size:12px;line-height:1.35;display:block">Tu mayoría: ${votes.toLocaleString('es-CO')} ${votes === 1 ? 'voto' : 'votos'} en ${sessions.toLocaleString('es-CO')} ${sessions === 1 ? 'sesión' : 'sesiones'}${fromForest ? ' · ' + fromForest.toLocaleString('es-CO') + ' de Forest' : ''}</span></div>
       <div class="tile" style="text-align:left;padding:12px"><b style="font-size:24px">${comebacks.toLocaleString('es-CO')}</b><span style="font-size:12px;line-height:1.35;display:block">Votos de regreso: volviste justo después de abandonar</span></div>
     </div>
     <div class="card" style="gap:8px"><span class="label">Lo que notaste al terminar</span>${feels.length ? `<div class="row" style="flex-wrap:wrap;gap:6px">${feels.map((f) => `<span class="pill" style="background:var(--s2);font-size:13px">${esc(f)} <b style="color:var(--ok);font-variant-numeric:tabular-nums">${fc[f]}</b></span>`).join('')}</div>` : '<div class="muted">Al terminar una sesión puedes anotar qué notas en el cuerpo. Aquí verás lo que más se repite.</div>'}</div>`
@@ -785,7 +790,7 @@ function screenTags() {
         <form class="row" data-form="renameTag" onsubmit="return false"><input class="input" id="draft" value="${esc(ui.draft)}" aria-label="Nuevo nombre para ${esc(t)}" autocomplete="off" enterkeyhint="done"></form>
         <label class="col" style="gap:6px" for="verbDraft"><span class="label">Se lee como: alguien que…</span><input class="input" id="verbDraft" value="${esc(ui.verbDraft || '')}" placeholder="${esc(AR.verbAuto(ui.draft || t) || 'ej.: lee la Biblia')}" autocomplete="off" enterkeyhint="done" style="flex:none"></label>
         ${ui.tagError ? `<div class="muted" style="color:var(--ko)">${esc(ui.tagError)}</div>` : ''}
-        ${ui.confirmMerge && merge ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">«${esc(target)}» ya existe con ${n[target].toLocaleString('es-CO')} sesiones. Si continúas, las ${n[t].toLocaleString('es-CO')} sesiones de «${esc(t)}» se suman a ella y «${esc(t)}» desaparece.</div><div class="grid2"><button class="btn ghost" data-act="cancelRename">Cancelar</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="renameTag" data-arg="merge">Fusionar</button></div></div>`
+        ${ui.confirmMerge && merge ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">«${esc(target)}» ya existe con ${n[target] === 1 ? '1 sesión' : n[target].toLocaleString('es-CO') + ' sesiones'}. Si continúas, ${n[t] === 1 ? 'la sesión' : 'las ' + n[t].toLocaleString('es-CO') + ' sesiones'} de «${esc(t)}» ${n[t] === 1 ? 'se suma' : 'se suman'} a ella y «${esc(t)}» desaparece.</div><div class="grid2"><button class="btn ghost" data-act="cancelRename">Cancelar</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="renameTag" data-arg="merge">Fusionar</button></div></div>`
         : `<div class="grid2"><button class="btn ghost" data-act="cancelRename">Cancelar</button><button class="btn" data-act="renameTag">Guardar</button></div>`}
       </div>`;
     }
@@ -793,8 +798,8 @@ function screenTags() {
   };
   return `<section class="screen">
   <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Editar etiquetas</h1></div>
-  ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:32px;height:32px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
-  <div class="muted" style="font-size:13px">Al cambiar el nombre se corrige en todas tus sesiones, así la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, las dos se fusionan.</div>
+  ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
+  <div class="muted" style="font-size:13px">Al cambiar el nombre, se corrige en todas tus sesiones; así, la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, las dos se fusionan.</div>
   <div class="col">${list.length ? list.map(row).join('') : '<div class="muted">Aún no tienes etiquetas propias ni sesiones registradas.</div>'}</div>
   ${seedOnly.length ? `<div class="muted">Las etiquetas de ejemplo (${seedOnly.map(esc).join(', ')}) no se editan: desaparecen al desactivar los datos de ejemplo.</div>` : ''}
 </section>`;
@@ -990,7 +995,7 @@ function soundBar(a, paused) {
   if (!st.on) return `<div class="row sndbar"><span style="display:flex;color:var(--mut)">${svgS(SND_ICON.wave, 20)}</span><span class="muted grow" style="font-size:13px">Sonido apagado</span><button class="btn link" style="color:var(--ok)" data-act="openSound">Activar</button></div>`;
   const blocked = !paused && !a.sndOff && Sonido.status() === 'blocked';
   const on = !paused && !a.sndOff && !blocked;
-  const line = paused ? 'En pausa con la sesión' : a.sndOff ? 'Sonido en pausa · la sesión sigue' : blocked ? 'Toca ▶ para activar el sonido' : 'Sonando con tu sesión';
+  const line = paused ? 'En pausa con la sesión' : a.sndOff ? 'Sonido en pausa · la sesión sigue' : blocked ? 'Toca ' + svgS(SND_ICON.play, 12) + '<span class="sr">reproducir</span> para activar el sonido' : 'Sonando con tu sesión';
   return `<div class="row sndbar" role="group" aria-label="Sonido de la sesión">
     <span style="display:flex;color:${on ? 'var(--ok)' : 'var(--mut)'}">${svgS(SND_ICON.wave, 20)}</span>
     <span class="col grow" style="gap:2px;min-width:0"><span class="muted"${blocked ? ' style="color:var(--amber)"' : ''}>${line}</span><span class="ell" style="font-size:14px;font-weight:500">${esc(Sonido.describe())}</span></span>
@@ -1024,7 +1029,7 @@ function screenSound() {
       ${full ? `<div class="muted" style="color:var(--amber)">Máximo ${Sonido.MAX} a la vez: quita uno para elegir otro.</div>` : ''}
     </div>
     <div class="col">
-      <label class="row" for="sndVol" style="justify-content:space-between"><span class="label">Volumen de la mezcla</span><span id="sndVolLbl" style="font-size:13px;color:var(--tx2)">${st.vol} %</span></label>
+      <label class="row" for="sndVol" style="justify-content:space-between"><span class="label">Volumen de la mezcla</span><span id="sndVolLbl" style="font-size:13px;color:var(--tx2)">${pc(st.vol)}</span></label>
       <input type="range" id="sndVol" min="0" max="100" step="5" value="${st.vol}">
     </div>
   </div>
@@ -1208,7 +1213,7 @@ function importForestText(text) {
     const ok = fresh.filter((h) => h.ok).length, est = fresh.filter((h) => h.durEst).length;
     const first = fresh.length ? new Date(fresh[0].start).toLocaleDateString('es-CO', { month: 'short', year: 'numeric' }) : '';
     ui.notice = fresh.length
-      ? `Importé <b>${fresh.length.toLocaleString('es-CO')}</b> sesiones de Forest desde ${first}: ${ok.toLocaleString('es-CO')} completadas y ${(fresh.length - ok).toLocaleString('es-CO')} abandonadas. Desactivé los datos de ejemplo. Forest no guarda ubicación ni la duración planeada de los abandonos (la estimé en ${est}).`
+      ? `Importé <b>${fresh.length.toLocaleString('es-CO')}</b> sesiones de Forest desde ${first}: ${ok.toLocaleString('es-CO')} completadas y ${(fresh.length - ok).toLocaleString('es-CO')} abandonadas. Desactivé los datos de ejemplo. Forest no guarda ubicación ni la duración planeada de los abandonos (la estimé en ${est.toLocaleString('es-CO')} ${est === 1 ? 'sesión' : 'sesiones'}).`
       : 'Ese historial ya estaba importado: no agregué sesiones repetidas.';
   } catch (e) { ui.notice = 'No pude importar el archivo: ' + esc(e.message); }
   go('c1');
@@ -1273,7 +1278,7 @@ const A = {
     const said = (ui.verbDraft || '').trim().replace(/^alguien que\s+/i, '').replace(/[.\s]+$/, ''), verbs = { ...(cfg.verbs || {}) };
     if (said && said !== AR.verbAuto(to)) verbs[to] = said; else delete verbs[to];
     saveCfg({ verbs }); AR.setVerbs(verbs);
-    ui.notice = to === from ? `«${esc(to)}» se lee ahora: alguien que ${esc(AR.verbOf(to) || to)}.` : (to in n ? 'Fusioné' : 'Renombré') + ` «${esc(from)}» → «${esc(to)}» en ${changed.toLocaleString('es-CO')} ${changed === 1 ? 'sesión' : 'sesiones'}.`;
+    ui.notice = to === from ? `«${esc(to)}» se lee ahora: alguien que ${esc(AR.verbOf(to) || to)}.` : (to in n ? `Fusioné «${esc(from)}» con «${esc(to)}»` : `Renombré «${esc(from)}» como «${esc(to)}»`) + ` en ${changed.toLocaleString('es-CO')} ${changed === 1 ? 'sesión' : 'sesiones'}.`;
     Object.assign(ui, { editTag: null, draft: '', verbDraft: '', confirmMerge: false, tagError: '' });
     render();
   },
@@ -1443,7 +1448,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'decl') ui.declDraft = e.target.value;
   if (e.target.id === 'syncUrl') ui.syncDraft = e.target.value;
   if (e.target.id === 'verbDraft') ui.verbDraft = e.target.value;
-  if (e.target.id === 'sndVol') { const v = Number(e.target.value), l = document.getElementById('sndVolLbl'); Sonido.setVolume(v); if (l) l.textContent = v + ' %'; }
+  if (e.target.id === 'sndVol') { const v = Number(e.target.value), l = document.getElementById('sndVolLbl'); Sonido.setVolume(v); if (l) l.textContent = pc(v); }
   if (e.target.id === 'dur') {
     cfg.dur = Number(e.target.value);
     const m = document.getElementById('durMin'), r = document.getElementById('durRange');
@@ -1465,6 +1470,13 @@ document.addEventListener('keydown', (e) => {
 
 /* ───────── Arranque ───────── */
 (function boot() {
+  // Una sola vez: recalcula la franja horaria de todo el historial con las franjas nuevas, a partir de su hora de inicio.
+  if (settings.bands !== 2) {
+    const h = hist(); let n = 0;
+    h.forEach((x) => { const b = band(new Date(startOf(x))); if (x.sel && x.sel.hour !== b) { x.sel.hour = b; n++; } });
+    if (n) write(K.hist, h);
+    saveSettings({ bands: 2 });
+  }
   // Si iOS detiene o reanuda el audio, se actualiza la barra de sonido.
   if (hasSound()) Sonido.onChange(() => { if (ui.screen === 'plant' || ui.screen === 'sound') render(); });
   const a = read(K.active, null);
