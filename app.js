@@ -22,7 +22,7 @@ const AR = (() => {
     Escritorio: { Construyendo: 12, Estudiando: 9, Aprendiendo: 7, Leyendo: 3, Negociando: 2 },
     'Sofá': { Leyendo: 15, Aprendiendo: 5, Estudiando: 3, Construyendo: 1 }
   };
-  const BASE = { coins: 1326, focusMin: 174, periods: { 'Día': [4, 2, 174], 'Mes': [128, 22, 4370], 'Año': [1411, 229, 50049] } };
+  const BASE = { focusMin: 174, periods: { 'Día': [4, 2, 174], 'Mes': [128, 22, 4370], 'Año': [1411, 229, 50049] } };
   let SEED = true;
   const PARAMS = ['tag', 'dur', 'place', 'hour'];
   const NAMES = { tag: 'Etiqueta', dur: 'Duración', place: 'Lugar', hour: 'Hora' };
@@ -91,15 +91,17 @@ const AR = (() => {
     (hist || []).forEach((h) => { if (place && h.sel.place === place && h.sel.tag) u[h.sel.tag] = (u[h.sel.tag] || 0) + 1; });
     return u;
   };
-  const coins = (dur) => Math.round(dur * 0.4);
+  // Votos: cada sesión completada (en Arraigo o importada de Forest) es un voto por la identidad de su etiqueta.
+  // Valen uno, dure lo que dure. Los datos de ejemplo no cuentan como votos: los votos son tuyos.
   const totals = (hist) => {
     const ok = (hist || []).filter((h) => h.ok), today = new Date().toDateString();
+    const todayOk = ok.filter((h) => new Date(h.at).toDateString() === today);
     return {
-      coins: (SEED ? BASE.coins : 0) + ok.filter((h) => h.src !== 'forest').reduce((a, h) => a + coins(h.sel.dur), 0),
-      focusMin: (SEED ? BASE.focusMin : 0) + ok.filter((h) => new Date(h.at).toDateString() === today).reduce((a, h) => a + (h.sel.dur || 0), 0)
+      votesToday: todayOk.length,
+      focusMin: (SEED ? BASE.focusMin : 0) + todayOk.reduce((a, h) => a + (h.sel.dur || 0), 0)
     };
   };
-  return { verbOf, bare, THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, coins, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
+  return { verbOf, bare, THRESHOLD, W, PARAMS, NAMES, STATES, DUR, bucket, TAGS, DEMO_PLACES, HOURS, VERBS, SPECIES, BASE, counts, global, p0, pk, forecast, suggest, usage, totals, setSeed: (v) => { SEED = !!v; }, seed: () => SEED };
 })();
 
 /* ───────── Almacenamiento local ───────── */
@@ -171,7 +173,8 @@ const I = {
   menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h16"/></svg>',
   back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
   clock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-  coin: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#F4BE4F"/><circle cx="12" cy="12" r="5" fill="none" stroke="#8A6514" stroke-width="2"/></svg>',
+  vote: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="10" width="18" height="11" rx="2"/><path d="M8 10V4h8v6"/><path d="M10 7l1.5 1.5L14 6"/></svg>',
+  comeback: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/></svg>',
   pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   lock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
   share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>'
@@ -216,7 +219,7 @@ function screenC1() {
     <button class="iconbtn" data-act="menu" aria-label="Menú" aria-expanded="${ui.menu}">${I.menu}</button>
     <div class="grow"></div>
     <div class="pill">${I.clock}${hm(tot.focusMin)}</div>
-    <div class="pill">${I.coin}${tot.coins}</div>
+    <div class="pill" aria-label="${tot.votesToday} ${tot.votesToday === 1 ? 'voto' : 'votos'} hoy">${I.vote}${tot.votesToday} ${tot.votesToday === 1 ? 'voto' : 'votos'} hoy</div>
     <div class="avatar" role="img" aria-label="Perfil">W</div>
     ${ui.menu ? menuHtml() : ''}
   </div>
@@ -264,8 +267,8 @@ function menuHtml() {
   </div>`;
 }
 
-function createRow(act, aria, ph) {
-  return `<form class="row" data-form="${act}" onsubmit="return false"><input class="input" id="draft" value="${esc(ui.draft)}" aria-label="${aria}" placeholder="${ph}" autocomplete="off" enterkeyhint="done"><button type="submit" class="btn" data-act="${act}">Guardar</button><button type="button" class="iconbtn" style="border-radius:999px;background:transparent;color:var(--mut)" data-act="cancelCreate" aria-label="Cancelar">×</button></form>`;
+function createRow(act, aria, ph, max) {
+  return `<form class="row" data-form="${act}" onsubmit="return false"><input class="input" id="draft" value="${esc(ui.draft)}" aria-label="${aria}" placeholder="${ph}" autocomplete="off" enterkeyhint="done"${max ? ` maxlength="${max}"` : ''}><button type="submit" class="btn" data-act="${act}">Guardar</button><button type="button" class="iconbtn" style="border-radius:999px;background:transparent;color:var(--mut)" data-act="cancelCreate" aria-label="Cancelar">×</button></form>`;
 }
 
 function screenC2() {
@@ -308,7 +311,7 @@ const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s
 function pauseBanner() {
   return `<div class="row pausebar">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F4BE4F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
-    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600;color:var(--coin)">En pausa · el árbol descansa</span><span class="muted" style="color:#D9CDA8">Puedes salir de la app sin secarlo.</span></div>
+    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600;color:var(--amber)">En pausa · el árbol descansa</span><span class="muted" style="color:#D9CDA8">Puedes salir de la app sin secarlo.</span></div>
   </div>`;
 }
 function pauseSwitch(paused, used, leftS) {
@@ -355,7 +358,7 @@ function screenPlant() {
     ${paused ? `<circle cx="150" cy="150" r="124" fill="none" stroke="#F4BE4F" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(circ2 * pauseLeft / PAUSE).toFixed(1)} ${circ2.toFixed(1)}" transform="rotate(-90 150 150)"/>` : ''}
   </svg>
   ${paused
-    ? `<div class="big-num" style="font-size:64px;color:var(--coin)" aria-label="Pausa: quedan ${mmss(pauseLeft)}">${mmss(pauseLeft)}</div>
+    ? `<div class="big-num" style="font-size:64px;color:var(--amber)" aria-label="Pausa: quedan ${mmss(pauseLeft)}">${mmss(pauseLeft)}</div>
   <div class="col" style="align-items:center;gap:4px;text-align:center;max-width:310px"><span style="font-size:15px;color:var(--tx2);line-height:1.5">La sesión sigue en <b class="big-num" style="font-size:15px;color:var(--tx)">${mmss(left)}</b> cuando vuelvas.</span><span class="muted" style="font-size:13px">Al terminar la pausa se reanuda sola.</span></div>`
     : `<div class="big-num" style="font-size:64px" aria-label="Tiempo restante">${mmss(left)}</div>
   <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5;max-width:300px">${!a.sel.tag ? 'Cada minuto confirma quién decides ser.' : v ? `Cada minuto confirma que eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : `Cada minuto confirma que decides ser: <span style="color:var(--ok);font-weight:600">${esc(a.sel.tag)}</span>.`}</div>`}
@@ -373,25 +376,63 @@ function resultData() {
   const all = hist(), before = all.slice(0, r.idx);
   return { r, run: r.run, sel: r.run.sel, s: r.run.from, before };
 }
+/* ───────── Votos de identidad ───────── */
+const BASE_FEELS = ['Calma', 'Claridad', 'Ligereza', 'Energía'], LAST_FEEL = 'Nada especial';
+const feelList = () => [...BASE_FEELS, ...(cfg.customFeels || []).filter((f) => f !== LAST_FEEL && !BASE_FEELS.includes(f)), LAST_FEEL];
+const whoLabel = (tag) => (tag ? AR.verbOf(tag) || AR.bare(tag) || tag : 'sin etiqueta');
+const whoPhrase = (tag) => { const v = tag && AR.verbOf(tag); return v ? 'alguien que ' + v : tag ? AR.bare(tag) || tag : 'quien decides ser'; };
+const inPeriod = (t, per, now = new Date()) => { const d = new Date(t); return per === 'Día' ? d.toDateString() === now.toDateString() : per === 'Mes' ? d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() : d.getFullYear() === now.getFullYear(); };
+const periodName = (per, now = new Date()) => (per === 'Día' ? 'hoy' : per === 'Mes' ? now.toLocaleDateString('es-CO', { month: 'long' }) : String(now.getFullYear()));
+function votesByIdentity(list) {
+  const m = {};
+  list.forEach((h) => {
+    const k = h.sel.tag || '', r = (m[k] = m[k] || { tag: h.sel.tag, a: 0, f: 0, n: 0 });
+    r.n++;
+    if (h.ok) { if (h.src === 'forest') r.f++; else r.a++; }
+  });
+  return Object.values(m).sort((x, y) => (y.a + y.f) - (x.a + x.f) || y.n - x.n);
+}
+const isComeback = (h) => h.ok && h.from === 'F';
+// Recuperación real (sin datos de ejemplo): de las sesiones que siguieron a un abandono, cuántas se completaron.
+const recovery = (list) => { const fromF = list.filter((h) => h.from === 'F'); return { n: fromF.length, ok: fromF.filter((h) => h.ok).length }; };
+
 function screenWin() {
   const d = resultData();
   if (!d) return screenC1();
-  const { sel, s, before } = d, coins = AR.coins(sel.dur), tot = AR.totals(before);
+  const { sel, s, before, r } = d;
+  const upto = hist().slice(0, r.idx + 1), entry = upto[r.idx] || {};
+  const month = upto.filter((h) => inPeriod(h.at, 'Mes') && (h.sel.tag || '') === (sel.tag || ''));
+  const mv = month.filter((h) => h.ok).length, mn = month.length, mp = mn ? Math.round(100 * mv / mn) : 0;
+  const comeback = s === 'F';
+  const feels = feelList();
   const row = (k, v, name) => { const c = AR.counts(k, v, s, before) || [0, 0]; return [name + ', desde ' + s, c[0] + '/' + c[1], (c[0] + 1) + '/' + (c[1] + 1)]; };
   const [ge, gn] = AR.global(s, before);
   const rows = [row('tag', sel.tag, sel.tag || 'Sin etiqueta'), row('place', sel.place, sel.placeName), [s === 'E' ? 'Continuidad P(E→E)' : s === 'F' ? 'Recuperación P(F→E)' : 'Reinicio P(R→E)', gn ? Math.round(100 * ge / gn) + '%' : '—', Math.round(100 * (ge + 1) / (gn + 1)) + '%']];
   const color = AR.SPECIES[sel.sp] || '#7DDB8B', v = sel.tag && AR.verbOf(sel.tag);
   return `<section class="screen">
   <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ok)">Sesión completada · ${sel.dur} min</div><h1 class="h1" style="font-size:30px">Tu árbol echó raíces</h1></div>
-  <div style="align-self:center;width:200px;height:200px;border-radius:50%;background:var(--s1);border:1px solid var(--line);overflow:hidden">${tree(color, sel.sp === 'Guayacán' ? '#E7B93A' : color, 200, sel.sp + ' adulto con raíces')}</div>
-  <div class="row" style="justify-content:center;gap:10px;padding:12px;border-radius:16px;background:#2A2512;border:1px solid #5C4A1A">${I.coin.replace(/14/g, '26')}<span class="big-num" style="font-size:24px;font-weight:700;color:var(--coin)">+${coins} monedas</span><span style="font-size:13px;color:#D9C48F">Total ${tot.coins + coins}</span></div>
-  <div class="grid3">${[['Etiqueta', sel.tag || 'Sin etiqueta'], ['Lugar', sel.placeName], ['Inicio', d.r.startTime]].map(([a, b]) => `<div class="tile"><span>${a}</span><div style="font-size:14px;font-weight:600;margin-top:2px">${esc(b)}</div></div>`).join('')}</div>
+  <div style="align-self:center;width:140px;height:140px;border-radius:50%;background:var(--s1);border:1px solid var(--line);overflow:hidden">${tree(color, sel.sp === 'Guayacán' ? '#E7B93A' : color, 140, sel.sp + ' adulto con raíces')}</div>
+  <div class="card vote">
+    <div class="row" style="justify-content:space-between;gap:8px"><span class="row" style="gap:8px">${I.vote.replace(/14/g, '20')}<span class="label">Un voto más por</span></span>${comeback ? '<span class="pill ok-outline">Voto de regreso</span>' : ''}</div>
+    <div class="who">${esc(whoPhrase(sel.tag))}</div>
+    <div class="col" style="gap:6px">
+      <div class="row" style="justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums"><span style="color:var(--tx2)">Este mes: <b style="color:var(--tx)">${mv} ${mv === 1 ? 'voto' : 'votos'}</b> en ${mn} ${mn === 1 ? 'sesión' : 'sesiones'}</span><span style="color:var(--ok);font-weight:600">${mp} %</span></div>
+      <div class="bar"><div style="width:${mp}%;background:var(--ok)"></div></div>
+      <div class="muted">No necesitas unanimidad: necesitas mayoría.</div>
+      ${comeback ? '<div class="muted" style="color:var(--tx2)">Volviste justo después de abandonar: esto es lo que sube tu recuperación P(F→E).</div>' : ''}
+    </div>
+  </div>
+  <div class="col" style="gap:8px">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><span class="label">¿Qué notas en el cuerpo ahora?</span><span class="muted">Opcional</span></div>
+    ${ui.creatingFeel ? createRow('saveFeel', 'Nombre del nuevo registro', 'Ej.: Gratitud', 24) : ''}
+    <div class="row" style="flex-wrap:wrap;gap:8px">${feels.map((f) => chip(f, entry.feel === f, 'pickFeel', f)).join('')}${ui.creatingFeel ? '' : '<button class="chip add" data-act="startCreateFeel">+ Crear registro</button>'}</div>
+  </div>
   <div class="card" style="border-radius:16px;padding:14px 16px">
     <div class="row" style="justify-content:space-between"><span class="label">Tu grafo aprendió</span><span class="pill" style="padding:4px 10px;background:var(--s2);color:var(--ok);font-size:12px;font-weight:600">Nuevo estado: E</span></div>
     <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${rows.map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ok);font-weight:600">→ ${c}</span>`).join('')}</div>
   </div>
-  <div style="font-size:14px;color:var(--tx2);text-align:center;line-height:1.5">${v ? 'Eres alguien que ' + esc(v) + '. ' : sel.tag ? 'Decidiste ser: ' + esc(sel.tag) + '. ' : ''}Hoy lo demostraste durante ${sel.dur} minutos.</div>
-  <div class="grid2 cta"><button class="btn ghost big" data-act="go" data-arg="forest">Ver mi bosque</button><button class="btn big" data-act="newSession">Plantar otro</button></div>
+  <div class="muted" style="text-align:center">${esc(sel.placeName)} · ${esc(d.r.startTime || '')} · ${esc(sel.sp || '')}${entry.paused ? ' · con pausa' : ''}</div>
+  <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" data-act="newSession">Plantar otro</button></div>
 </section>`;
 }
 function screenLose() {
@@ -403,24 +444,29 @@ function screenLose() {
   const sg = AR.suggest(sel, 'F', after, placeNames()), P = sg ? sg.P : AR.forecast(sel, 'F', after).P;
   const first = sg && sg.changes[0];
   const reasons = ['Notificación', 'Cansancio', 'Interrupción', 'Otra app', 'Otro'];
+  const rec = recovery(hist().slice(0, r.idx)), recP = rec.n ? Math.round(100 * rec.ok / rec.n) : null;
   return `<section class="screen">
   <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ko)">Sesión abandonada · ${min < 1 ? 'menos de 1' : min} de ${sel.dur} min</div><h1 class="h1" style="font-size:30px">El árbol se secó</h1></div>
   <div style="align-self:center;width:180px;height:180px;border-radius:50%;background:#1A1714;border:1px solid #3A302A;overflow:hidden"><svg width="180" height="180" viewBox="0 0 240 240" role="img" aria-label="Árbol seco con raíces cortas"><rect x="0" y="140" width="240" height="100" fill="#221D19"/><path d="M0 140 H240" stroke="#4A3D34" stroke-width="2"/><path d="M120 140 C116 152 106 160 94 166 M120 140 C124 154 134 160 146 166 M120 140 V172" stroke="#6E5A4C" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M120 140 V92 M120 112 L98 90 M120 104 L144 82 M98 90 L90 74 M144 82 L156 70 M120 92 L112 70" stroke="#7A6352" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div>
-  <div style="font-size:14px;color:var(--tx2);text-align:center;line-height:1.5">Queda en tu bosque como registro. Esta vez no hay monedas, pero sí información.</div>
+  <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5">No es un voto en contra de quien eres.<br>Es información sobre qué te sacó.</div>
   <div class="col" style="gap:8px"><div class="label">¿Qué te sacó de la sesión?</div><div class="row" style="flex-wrap:wrap">${reasons.map((x) => chip(x, r.reason === x, 'pickReason', x, 'ko')).join('')}</div></div>
+  <div class="card vote" style="gap:8px">
+    <div class="row" style="gap:8px">${I.comeback}<span class="label">Tu regreso</span></div>
+    <div style="font-size:15px;line-height:1.45">${recP != null && rec.n >= 5 ? `Después de abandonar, completas la siguiente sesión el <b style="color:var(--ok)">${recP} %</b> de las veces.` : 'Después de abandonar, lo que más pesa es la siguiente sesión.'}</div>
+    <div class="muted">Nunca falles dos veces. La próxima sesión vale un voto de regreso.${recP != null && rec.n >= 5 ? ` · ${rec.n.toLocaleString('es-CO')} veces en tu historial` : ''}</div>
+  </div>
   <div class="card" style="border-radius:16px;padding:14px 16px">
     <div class="row" style="justify-content:space-between"><span class="label">Tu grafo aprendió</span><span class="pill" style="padding:4px 10px;background:#2A1F1A;color:var(--ko);font-size:12px;font-weight:600">Nuevo estado: F</span></div>
     <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${[row('dur', sel.dur, AR.DUR.label[AR.bucket(sel.dur)]), row('place', sel.place, sel.placeName)].map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ko);font-weight:600">→ ${c}</span>`).join('')}</div>
     <div style="font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line)">${sg ? 'Próxima sesión: si cambias ' + sg.changes.map((x) => (x.k === 'dur' ? 'la duración a ' + x.label : 'el lugar a ' + esc(x.label))).join(' y ') + ', tu pronóstico sube a ' : 'Próxima sesión: con la misma configuración, tu pronóstico es '}<strong style="color:${pct(P) >= 60 ? 'var(--ok)' : 'var(--ko)'}">${pct(P)}%</strong>.</div>
   </div>
-  <div class="grid2 cta"><button class="btn ghost big" data-act="go" data-arg="forest">Ver mi bosque</button><button class="btn big" style="font-size:14px;padding:0 10px" data-act="retry">${!first ? 'Volver a intentar' : first.k === 'dur' ? 'Intentar ' + first.label : 'Intentar en ' + esc(first.label)}</button></div>
+  <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" style="font-size:14px;padding:0 10px" data-act="retry">${!first ? 'Volver a intentar' : first.k === 'dur' ? 'Intentar ' + first.label : 'Intentar en ' + esc(first.label)}</button></div>
 </section>`;
 }
 
 function screenForest() {
   const h = hist(), now = new Date();
-  const inPer = (t, per) => { const d = new Date(t); return per === 'Día' ? d.toDateString() === now.toDateString() : per === 'Mes' ? d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() : d.getFullYear() === now.getFullYear(); };
-  const ph = h.filter((x) => inPer(x.at, ui.per)), base = AR.seed() ? AR.BASE.periods[ui.per] : [0, 0, 0];
+  const ph = h.filter((x) => inPeriod(x.at, ui.per, now)), base = AR.seed() ? AR.BASE.periods[ui.per] : [0, 0, 0];
   const v = base[0] + ph.filter((x) => x.ok).length, s = base[1] + ph.filter((x) => !x.ok).length, min = base[2] + ph.filter((x) => x.ok).reduce((a, x) => a + x.sel.dur, 0);
   const total = 72, nd = v + s ? Math.round(total * s / (v + s)) : 0, nv = v + s ? total - nd : 0;
   let cells = '';
@@ -440,6 +486,7 @@ function screenForest() {
   <div class="tabs">${['Día', 'Mes', 'Año'].map((p) => `<button class="tab ${ui.per === p ? 'on' : ''}" data-act="per" data-arg="${p}" aria-pressed="${ui.per === p}">${p}</button>`).join('')}</div>
   <div class="forest" role="img" aria-label="Bosque: ${v} árboles vivos y ${s} secos">${cells}</div>
   <div class="tiles"><div class="tile"><b style="color:var(--ok)">${v.toLocaleString('es-CO')}</b><span>vivos</span></div><div class="tile"><b style="color:var(--ko)">${s}</b><span>secos</span></div><div class="tile"><b>${v + s ? Math.round(100 * v / (v + s)) : 0}%</b><span>éxito</span></div><div class="tile"><b>${ui.per === 'Año' ? Math.floor(min / 60) + 'h' : hm(min)}</b><span>enfoque</span></div></div>
+  ${votesSection(ph)}
   <div class="col" style="gap:4px"><h2 class="h2" style="font-size:20px">Grafo de Markov por parámetro</h2><div class="muted" style="font-size:13px">Elige parámetro y valor · mismo modelo del pronóstico</div></div>
   <div class="grid4" style="gap:6px">${Object.keys(PAR).map((p) => `<button class="chip ${ui.par === p ? 'on' : ''}" style="width:100%;padding:0;font-size:13px;border-radius:12px" data-act="par" data-arg="${p}">${p}</button>`).join('')}</div>
   <div class="scroller">${keys.map((x) => chip(lab(x), val === x, 'val', x)).join('')}</div>
@@ -463,6 +510,33 @@ function screenForest() {
     <div class="muted">Probabilidad de que la siguiente sesión termine en éxito según cómo terminó la anterior. Se actualiza con cada árbol.</div>
   </div>
 </section>`;
+}
+
+function votesSection(ph) {
+  const ids = votesByIdentity(ph), max = Math.max(1, ...ids.map((x) => x.n));
+  const votes = ids.reduce((a, x) => a + x.a + x.f, 0), sessions = ph.length, fromForest = ids.reduce((a, x) => a + x.f, 0);
+  const comebacks = ph.filter(isComeback).length;
+  const fc = {}; ph.forEach((h) => { if (h.feel) fc[h.feel] = (fc[h.feel] || 0) + 1; });
+  const feels = Object.keys(fc).sort((a, b) => fc[b] - fc[a]);
+  const w = (n) => (100 * n / max).toFixed(1) + '%';
+  const decl = settings.declaration || '';
+  const sw = (c) => `<span class="sw" style="background:${c}"></span>`;
+  return `<section class="col" id="votos" style="gap:12px;scroll-margin-top:12px" aria-labelledby="votosT">
+    <div class="col" style="gap:4px"><h2 class="h2" id="votosT" style="font-size:20px">Tus votos · ${periodName(ui.per)}</h2><div class="muted" style="font-size:13px">Cada sesión completada es un voto por quien eliges ser, en Arraigo o en tu historial de Forest. Dure lo que dure, vale uno.</div></div>
+    ${sessions ? `<div class="card" style="gap:9px">
+      <div class="row label" style="justify-content:space-between;font-size:12px"><span>Alguien que…</span><span>votos / sesiones</span></div>
+      <div class="row" style="flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--tx2)"><span class="row" style="gap:6px">${sw('#7DDB8B')}Arraigo</span><span class="row" style="gap:6px">${sw('#3F8A50')}Forest</span><span class="row" style="gap:6px">${sw('#6B4A3C')}Sin voto</span></div>
+      ${ids.map((x) => `<div class="vrow"><span class="vwho">${esc(whoLabel(x.tag))}</span><span class="vbar" role="img" aria-label="${x.a + x.f} votos (${x.a} en Arraigo, ${x.f} de Forest) en ${x.n} sesiones"><i style="width:${w(x.a)};background:#7DDB8B"></i><i style="width:${w(x.f)};background:#3F8A50"></i><i style="width:${w(x.n - x.a - x.f)};background:#6B4A3C"></i></span><span class="v">${(x.a + x.f).toLocaleString('es-CO')}/${x.n.toLocaleString('es-CO')}</span></div>`).join('')}
+    </div>
+    <div class="grid2">
+      <div class="tile" style="text-align:left;padding:12px"><b style="color:var(--ok);font-size:24px">${Math.round(100 * votes / sessions)} %</b><span style="font-size:12px;line-height:1.35;display:block">Tu mayoría: ${votes.toLocaleString('es-CO')} ${votes === 1 ? 'voto' : 'votos'} en ${sessions.toLocaleString('es-CO')} ${sessions === 1 ? 'sesión' : 'sesiones'}${fromForest ? ' · ' + fromForest.toLocaleString('es-CO') + ' de Forest' : ''}</span></div>
+      <div class="tile" style="text-align:left;padding:12px"><b style="font-size:24px">${comebacks.toLocaleString('es-CO')}</b><span style="font-size:12px;line-height:1.35;display:block">Votos de regreso: volviste justo después de abandonar</span></div>
+    </div>
+    <div class="card" style="gap:8px"><span class="label">Lo que notaste al terminar</span>${feels.length ? `<div class="row" style="flex-wrap:wrap;gap:6px">${feels.map((f) => `<span class="pill" style="background:var(--s2);font-size:13px">${esc(f)} <b style="color:var(--ok);font-variant-numeric:tabular-nums">${fc[f]}</b></span>`).join('')}</div>` : '<div class="muted">Al terminar una sesión puedes anotar qué notas en el cuerpo. Aquí verás lo que más se repite.</div>'}</div>`
+    : `<div class="card dashed"><div class="muted" style="font-size:13px">Aún no hay votos ${ui.per === 'Día' ? 'hoy' : 'en este periodo'}. Cada sesión que completes, o que importes de Forest, suma uno.${AR.seed() ? ' Los datos de ejemplo no cuentan como votos.' : ''}</div></div>`}
+    ${ui.editingDecl ? `<div class="card dashed" style="gap:10px"><label class="label" for="decl">Tu declaración</label><textarea class="input" id="decl" rows="3" maxlength="280" placeholder="Soy una persona que…">${esc(ui.declDraft)}</textarea><div class="grid2"><button class="btn ghost" data-act="cancelDecl">Cancelar</button><button class="btn" data-act="saveDecl">Guardar</button></div></div>`
+    : `<div class="card dashed" style="flex-direction:row;align-items:center;gap:12px"><div class="col grow" style="gap:2px;min-width:0"><span class="label">Tu declaración</span><span style="font-size:14px;color:var(--tx2);line-height:1.4;overflow-wrap:anywhere;white-space:pre-line">${decl ? esc(decl) : 'Soy una persona que… (la escribes tú)'}</span></div><button class="btn ghost" style="flex-shrink:0" data-act="editDecl">${decl ? 'Editar' : 'Escribir'}</button></div>`}
+  </section>`;
 }
 
 /* ───────── Render y navegación ───────── */
@@ -516,11 +590,14 @@ function render() {
   if (ui._lastScreen !== ui.screen) window.scrollTo(0, 0); else window.scrollTo(0, keepScroll);
   ui._lastScreen = ui.screen;
   const d = document.getElementById('draft');
-  if (d && (ui.creatingTag || ui.creatingPlace || ui.editTag)) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
+  if (d && (ui.creatingTag || ui.creatingPlace || ui.creatingFeel || ui.editTag)) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
+  const dc = document.getElementById('decl');
+  if (dc && ui.editingDecl && document.activeElement !== dc) { dc.focus(); dc.setSelectionRange(dc.value.length, dc.value.length); }
+  if (ui.scrollTo) { const t = document.getElementById(ui.scrollTo); ui.scrollTo = null; if (t) t.scrollIntoView({ block: 'start' }); }
 }
 function go(screen) {
   if (ui.screen === 'tags' && screen !== 'tags') ui.notice = '';
-  Object.assign(ui, { screen, menu: false, creatingTag: false, creatingPlace: false, showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '' });
+  Object.assign(ui, { screen, menu: false, creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '' });
   if (screen === 'c1' || screen === 'c2') locate(false);
   render();
 }
@@ -707,7 +784,7 @@ const A = {
   pickTag: (t) => { saveCfg(context().first ? { firstTag: t } : { tag: t }); render(); },
   startCreateTag: () => { ui.creatingTag = true; ui.draft = ''; render(); },
   startCreatePlace: () => { ui.creatingPlace = true; ui.draft = ''; render(); },
-  cancelCreate: () => { ui.creatingTag = false; ui.creatingPlace = false; ui.draft = ''; render(); },
+  cancelCreate: () => { ui.creatingTag = false; ui.creatingPlace = false; ui.creatingFeel = false; ui.draft = ''; render(); },
   toggleAll: () => { ui.showAll = !ui.showAll; render(); },
   saveTag: () => {
     const name = (ui.draft || '').trim();
@@ -771,6 +848,27 @@ const A = {
     go('c1');
   },
   newSession: () => go('c1'),
+  seeVotes: () => { ui.per = 'Mes'; ui.scrollTo = 'votos'; go('forest'); },
+  pickFeel: (f) => {
+    const r = read(K.result, null); if (!r) return;
+    const h = hist(); if (!h[r.idx]) return;
+    if (h[r.idx].feel === f) delete h[r.idx].feel; else h[r.idx].feel = f;
+    write(K.hist, h); render();
+  },
+  startCreateFeel: () => { ui.creatingFeel = true; ui.draft = ''; render(); },
+  saveFeel: () => {
+    const name = (ui.draft || '').trim().slice(0, 24);
+    if (!name) return;
+    const found = feelList().find((x) => x.toLocaleLowerCase('es') === name.toLocaleLowerCase('es'));
+    if (!found) saveCfg({ customFeels: [...(cfg.customFeels || []), name] });
+    ui.creatingFeel = false; ui.draft = '';
+    const r = read(K.result, null), h = hist();
+    if (r && h[r.idx]) { h[r.idx].feel = found || name; write(K.hist, h); }
+    render();
+  },
+  editDecl: () => { ui.editingDecl = true; ui.declDraft = settings.declaration || ''; render(); },
+  cancelDecl: () => { ui.editingDecl = false; ui.declDraft = ''; render(); },
+  saveDecl: () => { saveSettings({ declaration: (ui.declDraft || '').trim().slice(0, 280) }); ui.editingDecl = false; ui.declDraft = ''; render(); },
   per: (p) => { ui.per = p; render(); },
   par: (p) => { ui.par = p; ui.val = null; render(); },
   val: (v) => { ui.val = v; render(); }
@@ -784,6 +882,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'draft') { ui.draft = e.target.value; if (ui.confirmMerge) { ui.confirmMerge = false; render(); } }
+  if (e.target.id === 'decl') ui.declDraft = e.target.value;
   if (e.target.id === 'dur') {
     cfg.dur = Number(e.target.value);
     const m = document.getElementById('durMin'), r = document.getElementById('durRange');
@@ -793,7 +892,8 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'dur') { saveCfg({ dur: Number(e.target.value) }); render(); } });
 document.addEventListener('keydown', (e) => {
-  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else (ui.creatingTag ? A.saveTag : A.savePlace)(); }
+  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
+  if (e.target.id === 'decl' && e.key === 'Escape') A.cancelDecl();
   if (e.target.id === 'draft' && e.key === 'Escape') { if (ui.editTag) A.cancelRename(); else A.cancelCreate(); }
 });
 
