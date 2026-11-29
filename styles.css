@@ -121,3 +121,5 @@ textarea.input{flex:none;width:100%;box-sizing:border-box;height:auto;min-height
 .seg{min-height:40px;border-radius:999px;border:none;background:transparent;color:var(--tx2);font-size:14px;font-weight:600}
 .seg.on{color:var(--bg)}
 .lawdot{display:block;width:8px;height:8px;border-radius:50%;border:1px solid var(--line2)}
+.storefail{position:sticky;top:0;z-index:20;display:flex;gap:10px;align-items:center;margin:0 auto;max-width:480px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px 20px;background:#3A2418;color:#F5D9CF;font-size:13px;line-height:1.45;border-bottom:1px solid #6B4A3C}
+.storefail .iconbtn{border:none;background:transparent;color:#F5D9CF}

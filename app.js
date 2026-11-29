@@ -107,7 +107,11 @@ const AR = (() => {
 /* ───────── Almacenamiento local ───────── */
 const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', active: 'arraigo.active', result: 'arraigo.result', settings: 'arraigo.settings', places: 'arraigo.places', sync: 'arraigo.sync', syncSigs: 'arraigo.syncSigs', laws: 'arraigo.laws' };
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
-const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} if (k === K.hist) scheduleSync(); };
+// Si el teléfono no deja guardar (almacenamiento lleno o bloqueado), se avisa en pantalla en vez de perder datos en silencio.
+let storageFail = null;
+const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { storageFail = (e && e.name) || 'error'; } if (k === K.hist) scheduleSync(); };
+// Inicio de una sesión: las de Arraigo lo guardan desde ahora; las antiguas se estiman con fin menos duración.
+const startOf = (h) => h.start || (h.at - (h.elapsed || 0));
 
 const DEFAULT_CFG = { tag: 'Estudiando', dur: 60, sp: 'Guayacán', place: 'Biblioteca', placeAuto: true, firstTag: null, customTags: [], deep: true };
 let cfg = { ...DEFAULT_CFG, ...read(K.cfg, {}) };
@@ -140,18 +144,26 @@ function locate(force) {
     { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
   );
 }
+// Una lectura con margen de error mayor que el radio no sirve para reconocer lugares.
+const gpsPrecise = () => gps.status === 'ok' && (gps.acc == null || gps.acc <= RADIUS);
 function gpsMatch() {
-  if (gps.status !== 'ok') return null;
+  if (!gpsPrecise()) return null;
   let best = null;
   places.forEach((p) => {
     if (p.lat == null) return;
     const d = meters(gps, p);
-    if (d <= Math.max(RADIUS, gps.acc || 0) && (!best || d < best.d)) best = { name: p.name, d };
+    if (d <= RADIUS && (!best || d < best.d)) best = { name: p.name, d };
   });
   return best;
 }
+// ¿El GPS confirma que estás en este lugar guardado?
+function gpsAt(name) {
+  const p = places.find((x) => x.name === name);
+  return !!(p && p.lat != null && gpsPrecise() && meters(gps, p) <= RADIUS);
+}
 function activePlace() {
   if (!cfg.placeAuto) return { place: cfg.place, label: 'Elegido: ' + cfg.place, manual: true };
+  if (gps.status === 'ok' && !gpsPrecise()) return { place: cfg.place, label: 'Ubicación imprecisa (±' + fmtDist(gps.acc) + ') · ' + (cfg.place || 'elige un lugar') };
   if (gps.status === 'ok') {
     const m = gpsMatch();
     return m ? { place: m.name, label: 'GPS: ' + m.name + ' a ' + fmtDist(m.d) } : { place: null, label: 'GPS: lugar nuevo' };
@@ -223,6 +235,38 @@ const allTags = () => {
   return out;
 };
 
+/* ───────── Consejo para subir el pronóstico ─────────
+   La duración se aplica con botón. El lugar, solo si el GPS confirma que estás allí (y entonces el lugar vuelve a
+   automático por GPS). Si no lo confirma, el lugar queda como texto y el botón aplica solo la duración, con su propio
+   porcentaje. Seguir un consejo nunca copia coordenadas a otro lugar. */
+const pc = (n) => n + '\u00A0%';
+function advice(sel, from, h) {
+  const nowP = AR.forecast(sel, from, h).P, sg = AR.suggest(sel, from, h, placeNames());
+  if (!sg) return { nowP, sg: null, apply: null };
+  const durCh = sg.changes.find((x) => x.k === 'dur'), placeCh = sg.changes.find((x) => x.k === 'place');
+  const placeOk = !!placeCh && gpsAt(placeCh.v);
+  let apply = null;
+  if (!placeCh || placeOk) apply = { changes: sg.changes, P: sg.P };
+  else if (durCh) { const P = AR.forecast({ ...sel, dur: durCh.v }, from, h).P; if (pct(P) > pct(nowP)) apply = { changes: [durCh], P }; }
+  return { nowP, sg, durCh, placeCh, placeOk, apply };
+}
+const changeText = (changes) => changes.map((x) => (x.k === 'dur' ? 'la duración a ' + x.label : 'el lugar a ' + esc(x.label))).join(' y ');
+function applyAdvice(adv) {
+  if (!adv || !adv.apply) return;
+  const patch = {};
+  adv.apply.changes.forEach((x) => { if (x.k === 'dur') patch.dur = x.v; else { patch.place = x.v; patch.placeAuto = true; } });
+  saveCfg(patch);
+}
+// Texto del consejo: «Para subir a…» si todo se puede aplicar; si el lugar no está confirmado, el lugar va como dato.
+function adviceHtml(adv, strong) {
+  const b = (p) => `<strong${strong ? ` style="color:${strong(p)}"` : ''}>${pc(pct(p))}</strong>`;
+  if (!adv.sg) return '';
+  if (adv.apply && adv.apply.changes.length === adv.sg.changes.length) return `Para subir a ${b(adv.sg.P)}, cambia ${changeText(adv.sg.changes)}.`;
+  const where = 'En ' + esc(adv.placeCh.label) + (adv.durCh ? ' y con ' + adv.durCh.label : '');
+  const out = `${where}, tu pronóstico sería ${b(adv.sg.P)}${adv.placeCh.v && places.some((p) => p.name === adv.placeCh.v && p.lat != null) ? '' : ' (ese lugar aún no tiene ubicación guardada)'}.`;
+  return adv.apply ? out + ` Sin cambiar de lugar, con ${adv.durCh.label} sube a ${b(adv.apply.P)}.` : out;
+}
+
 /* ───────── Pantallas ───────── */
 function screenC1() {
   const c = context(), tot = AR.totals(c.h);
@@ -278,9 +322,12 @@ function menuHtml() {
   return `<div class="menu" role="menu">
     <button data-act="go" data-arg="forest" role="menuitem">Bosque y estadísticas</button>
     <button data-act="go" data-arg="tags" role="menuitem">Editar etiquetas</button>
+    <button data-act="go" data-arg="places" role="menuitem">Lugares</button>
     <button data-act="go" data-arg="journal" role="menuitem">Bitácora de leyes</button>
     <button data-act="importForest" role="menuitem">Importar historial de Forest (CSV)…</button>
     <button data-act="go" data-arg="sync" role="menuitem">Sincronizar con Google Drive: ${syncCfg() ? (syncCfg().lastError ? 'con error' : 'activa') : 'desactivada'}</button>
+    <button data-act="exportBackup" role="menuitem">Exportar copia de seguridad</button>
+    <button data-act="importBackup" role="menuitem">Restaurar una copia…</button>
     <button data-act="toggleSeed" role="menuitem">Datos de ejemplo: ${settings.seed ? 'activados' : 'desactivados'}</button>
     ${ui.confirmClear ? `<button data-act="clearHist" role="menuitem" style="color:var(--ko)">Confirmar: borrar mi historial</button>` : `<button data-act="askClear" role="menuitem">Borrar mi historial…</button>`}
     <button data-act="relocate" role="menuitem">Volver a detectar ubicación</button>
@@ -293,7 +340,7 @@ function createRow(act, aria, ph, max) {
 
 function screenC2() {
   const c = context();
-  const sg = c.pct < 60 ? AR.suggest(c.sel, c.from, c.h, placeNames()) : null;
+  const adv = c.pct < 60 ? advice(c.sel, c.from, c.h) : null, sg = adv && adv.sg;
   const showNew = cfg.placeAuto && gps.status === 'ok' && !c.ap.place;
   const chips = placeNames().map((p) => chip(p, c.ap.place === p, 'pickPlace', p)).join('');
   return `<section class="screen" style="gap:14px">
@@ -315,7 +362,7 @@ function screenC2() {
   </div>
   <div class="card" style="flex-direction:row;align-items:center;gap:12px;border-radius:14px;padding:12px 14px">${I.clock.replace('width="14" height="14"', 'width="18" height="18"')}<div class="col grow" style="gap:2px"><span style="font-size:13px;font-weight:600">Hora de inicio: ${hhmm(c.now)} · ${band(c.now)}</span><span class="muted">Se registra sola al plantar</span></div></div>
   ${soundCard()}
-  ${sg ? `<div class="card warn"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">Pronóstico de <strong>${c.pct}%</strong>. Para subir a <strong>${pct(sg.P)}%</strong>, cambia ${sg.changes.map((x) => (x.k === 'dur' ? 'la duración a ' + x.label : 'el lugar a ' + esc(x.label))).join(' y ')}.</div><button class="btn warn" data-act="applyFix">Aplicar sugerencia</button></div>` : ''}
+  ${sg ? `<div class="card warn"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">Pronóstico de <strong>${pc(c.pct)}</strong>. ${adviceHtml(adv)}</div>${adv.apply ? `<button class="btn warn" data-act="applyFix">${adv.apply.changes.length === sg.changes.length ? 'Aplicar sugerencia' : 'Aplicar duración · ' + pc(pct(adv.apply.P))}</button>` : ''}</div>` : ''}
   <button class="btn big cta" data-act="plant">${c.pct >= 60 ? 'Plantar · ' + c.pct + '% de éxito' : 'Plantar de todos modos'}</button>
 </section>`;
 }
@@ -463,8 +510,9 @@ function screenLose() {
   const { r, sel, s, before } = d, min = Math.floor(r.elapsed / 60000);
   const row = (k, v, name) => { const c = AR.counts(k, v, s, before) || [0, 0]; return [name + ', desde ' + s, c[0] + '/' + c[1], c[0] + '/' + (c[1] + 1)]; };
   const after = hist().slice(0, r.idx + 1);
-  const sg = AR.suggest(sel, 'F', after, placeNames()), P = sg ? sg.P : AR.forecast(sel, 'F', after).P;
-  const first = sg && sg.changes[0];
+  const adv = advice(sel, 'F', after), sg = adv.sg, P = adv.nowP;
+  const ap = adv.apply, apPlace = ap && ap.changes.find((x) => x.k === 'place'), apDur = ap && ap.changes.find((x) => x.k === 'dur');
+  const okCol = (p) => (pct(p) >= 60 ? 'var(--ok)' : 'var(--ko)');
   const reasons = ['Notificación', 'Cansancio', 'Interrupción', 'Otra app', 'Otro'];
   const rec = recovery(hist().slice(0, r.idx)), recP = rec.n ? Math.round(100 * rec.ok / rec.n) : null;
   return `<section class="screen">
@@ -480,9 +528,9 @@ function screenLose() {
   <div class="card" style="border-radius:16px;padding:14px 16px">
     <div class="row" style="justify-content:space-between"><span class="label">Tu grafo aprendió</span><span class="pill" style="padding:4px 10px;background:#2A1F1A;color:var(--ko);font-size:12px;font-weight:600">Nuevo estado: F</span></div>
     <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${[row('dur', sel.dur, AR.DUR.label[AR.bucket(sel.dur)]), row('place', sel.place, sel.placeName)].map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ko);font-weight:600">→ ${c}</span>`).join('')}</div>
-    <div style="font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line)">${sg ? 'Próxima sesión: si cambias ' + sg.changes.map((x) => (x.k === 'dur' ? 'la duración a ' + x.label : 'el lugar a ' + esc(x.label))).join(' y ') + ', tu pronóstico sube a ' : 'Próxima sesión: con la misma configuración, tu pronóstico es '}<strong style="color:${pct(P) >= 60 ? 'var(--ok)' : 'var(--ko)'}">${pct(P)}%</strong>.</div>
+    <div style="font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line)">Próxima sesión: con la misma configuración, tu pronóstico es <strong style="color:${okCol(P)}">${pc(pct(P))}</strong>.${sg ? ' ' + adviceHtml(adv, okCol) : ''}</div>
   </div>
-  <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" style="font-size:14px;padding:0 10px" data-act="retry">${!first ? 'Volver a intentar' : first.k === 'dur' ? 'Intentar ' + first.label : 'Intentar en ' + esc(first.label)}</button></div>
+  <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" style="font-size:14px;padding:0 10px" data-act="retry">${!ap ? 'Volver a intentar' : apPlace ? 'Intentar en ' + esc(apPlace.label) : 'Probar con ' + apDur.v + ' min'}</button></div>
 </section>`;
 }
 
@@ -704,15 +752,94 @@ function renameTag(from, to) {
   return changed;
 }
 
+/* ───────── Lugares ─────────
+   Renombrar, borrar y fijar o quitar la ubicación de cada lugar. Las sesiones registradas se conservan. */
+const placeSessions = (name) => hist().filter((h) => h.sel.place === name).length;
+function screenPlaces() {
+  const gpsLine = gps.status === 'pending' ? 'Buscando tu ubicación…' : gps.status !== 'ok' ? 'Sin GPS: activa la ubicación para fijar lugares.' : gpsPrecise() ? 'Tu ubicación ahora: margen de ±' + fmtDist(gps.acc || 0) + '.' : 'Ubicación imprecisa (±' + fmtDist(gps.acc) + '): acércate a una ventana o espera para fijar lugares.';
+  const row = (p) => {
+    const n = placeSessions(p.name), has = p.lat != null, dist = has && gps.status === 'ok' ? meters(gps, p) : null;
+    const sub = (has ? 'Con ubicación' + (dist != null ? ' · a ' + fmtDist(dist) + ' de ti' : '') : 'Sin ubicación') + ' · ' + (n === 1 ? '1 sesión' : n.toLocaleString('es-CO') + ' sesiones');
+    if (ui.editPlace !== p.name) return `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="col grow" style="gap:2px;min-width:0"><span style="font-size:15px;overflow-wrap:anywhere">${esc(p.name)}</span><span class="muted">${sub}</span></div><button class="btn ghost" data-act="editPlace" data-arg="${esc(p.name)}" aria-label="Editar ${esc(p.name)}">Editar</button></div>`;
+    const near = gpsPrecise() ? places.filter((q) => q.name !== p.name && q.lat != null && meters(gps, q) <= RADIUS).map((q) => q.name) : [];
+    return `<div class="card" style="gap:10px;margin:6px 0">
+      <form class="row" data-form="renamePlace" onsubmit="return false"><input class="input" id="draft" value="${esc(ui.draft)}" aria-label="Nombre de ${esc(p.name)}" autocomplete="off" enterkeyhint="done"></form>
+      ${ui.placeError ? `<div class="muted" style="color:var(--ko)">${esc(ui.placeError)}</div>` : ''}
+      <div class="muted">${sub}</div>
+      <div class="grid2"><button class="btn ghost" data-act="pinPlace" ${gpsPrecise() ? '' : 'disabled'}>Fijar aquí</button><button class="btn ghost" data-act="unpinPlace" ${has ? '' : 'disabled'}>Quitar ubicación</button></div>
+      ${near.length ? `<div class="muted" style="color:var(--amber)">Cerca de aquí ya está «${near.map(esc).join('», «')}»: el GPS elegirá el más cercano.</div>` : ''}
+      ${ui.confirmDelPlace ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">¿Borrar «${esc(p.name)}»? ${n ? (n === 1 ? 'La sesión registrada allí se conserva' : 'Las ' + n.toLocaleString('es-CO') + ' sesiones registradas allí se conservan') + ' con ese nombre.' : 'No tiene sesiones.'}</div><div class="grid2"><button class="btn ghost" data-act="keepPlace">Cancelar</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="delPlace">Borrar</button></div></div>`
+        : `<div class="grid2"><button class="btn ghost" data-act="askDelPlace">Borrar lugar</button><button class="btn" data-act="renamePlace">Guardar</button></div>`}
+      <button class="btn link" data-act="cancelPlace">Cancelar</button>
+    </div>`;
+  };
+  return `<section class="screen">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Lugares</h1></div>
+  ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
+  <div class="muted" style="font-size:13px;line-height:1.5">Arraigo reconoce cada lugar por GPS en un radio de ${RADIUS} m. «Fijar aquí» guarda tu ubicación actual para ese lugar; «Quitar ubicación» hace que deje de reconocerse solo.</div>
+  <div class="muted">${gpsLine}</div>
+  <div class="col">${places.length ? places.map(row).join('') : '<div class="muted">Aún no tienes lugares. Créalos en el paso 2 de «Configurar sesión».</div>'}</div>
+</section>`;
+}
+function renamePlace(from, to) {
+  savePlaces(places.map((p) => (p.name === from ? { ...p, name: to } : p)));
+  const h = hist(); let changed = 0;
+  h.forEach((x) => { if (x.sel.place === from) { x.sel.place = to; x.sel.placeName = to; changed++; } });
+  if (changed) write(K.hist, h);
+  if (cfg.place === from) saveCfg({ place: to });
+  const a = read(K.active, null); if (a && a.sel.place === from) write(K.active, { ...a, sel: { ...a.sel, place: to, placeName: to } });
+  const r = read(K.result, null); if (r && r.run && r.run.sel.place === from) write(K.result, { ...r, run: { ...r.run, sel: { ...r.run.sel, place: to, placeName: to } } });
+  return changed;
+}
+
+/* ───────── Copia de seguridad ─────────
+   Un archivo JSON con todo lo de Arraigo en este teléfono, salvo la URL del receptor (lleva tu clave) y la sesión en curso. */
+const BACKUP_SKIP = new Set([K.sync, K.syncSigs, K.active]);
+function backupData() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('arraigo.') && !BACKUP_SKIP.has(k)) data[k] = localStorage.getItem(k); }
+  return { app: 'arraigo', v: 1, at: Date.now(), data };
+}
+async function exportBackup() {
+  const json = JSON.stringify(backupData()), name = 'arraigo-copia-' + new Date().toISOString().slice(0, 10) + '.json';
+  const blob = new Blob([json], { type: 'application/json' });
+  try {
+    const file = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Copia de Arraigo' }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function importBackupText(text) {
+  let obj;
+  try { obj = JSON.parse(text); } catch (e) { obj = null; }
+  if (!obj || obj.app !== 'arraigo' || !obj.data || typeof obj.data !== 'object') { ui.notice = 'Ese archivo no es una copia de Arraigo.'; go('c1'); return; }
+  let n = 0; try { n = JSON.parse(obj.data[K.hist] || '[]').length; } catch (e) {}
+  const m = hist().length, when = obj.at ? new Date(obj.at).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : 'sin fecha';
+  ui.restore = obj;
+  ui.notice = `La copia del ${esc(when)} tiene <b>${n.toLocaleString('es-CO')}</b> ${n === 1 ? 'sesión' : 'sesiones'}. Si la restauras, reemplaza el historial de este teléfono (${m.toLocaleString('es-CO')} ${m === 1 ? 'sesión' : 'sesiones'}) y tus ajustes. La conexión con tu hoja de Google se mantiene.<div class="grid2" style="margin-top:10px"><button class="btn ghost" data-act="hideNotice">Cancelar</button><button class="btn" data-act="restoreBackup">Restaurar</button></div>`;
+  go('c1');
+}
+function restoreBackup(obj) {
+  const keep = new Set([K.sync]), drop = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('arraigo.') && !keep.has(k)) drop.push(k); }
+  try {
+    drop.forEach((k) => localStorage.removeItem(k));
+    Object.entries(obj.data).forEach(([k, v]) => { if (k.startsWith('arraigo.') && !BACKUP_SKIP.has(k) && typeof v === 'string') localStorage.setItem(k, v); });
+  } catch (e) { storageFail = (e && e.name) || 'error'; render(); return; }
+  location.reload();
+}
+
 /* ───────── Sincronizar con Google Drive ─────────
    Cada sesión se envía a una hoja de Google del propio usuario (receptor en Apps Script).
    La URL del receptor se guarda solo en este dispositivo; el repositorio no la contiene. */
 var syncTimer = null, syncing = false;
 const syncCfg = () => { const s = read(K.sync, null); return s && s.url ? s : null; };
-const syncId = (h) => (h.src === 'forest' ? 'f' : 'a') + Math.round(h.start || (h.at - (h.elapsed || 0)));
+const syncId = (h) => (h.src === 'forest' ? 'f' : 'a') + Math.round(startOf(h));
 function syncRow(h) {
   return {
-    id: syncId(h), start: Math.round(h.start || (h.at - (h.elapsed || 0))), end: h.at,
+    id: syncId(h), start: Math.round(startOf(h)), end: h.at,
     tag: h.sel.tag || '', plan: h.sel.dur || '', real: Math.round((h.elapsed || 0) / 60000), ok: !!h.ok,
     src: h.src || 'arraigo', sp: h.sel.sp || '', place: h.sel.placeName || h.sel.place || '', band: h.sel.hour || '',
     from: h.from || '', reason: h.reason || '', feel: h.feel || '', paused: !!h.paused,
@@ -845,25 +972,25 @@ function screenSound() {
 </section>`;
 }
 
-const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal };
+const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
 const app = document.getElementById('app');
 function render() {
   const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
-  app.innerHTML = SCREENS[ui.screen]();
+  app.innerHTML = (storageFail ? `<div class="storefail" role="alert"><div class="grow">No pude guardar en este teléfono: el almacenamiento puede estar lleno. Exporta una copia de seguridad desde el menú para no perder tus sesiones.</div><button class="iconbtn" data-act="hideStorage" aria-label="Cerrar aviso">×</button></div>` : '') + SCREENS[ui.screen]();
   if (ui._lastScreen !== ui.screen) window.scrollTo(0, 0); else window.scrollTo(0, keepScroll);
   ui._lastScreen = ui.screen;
   const d = document.getElementById('draft');
-  if (d && (ui.creatingTag || ui.creatingPlace || ui.creatingFeel || ui.editTag)) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
+  if (d && (ui.creatingTag || ui.creatingPlace || ui.creatingFeel || ui.editTag || ui.editPlace) && document.activeElement !== d) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
   const dc = document.getElementById('decl');
   if (dc && ui.editingDecl && document.activeElement !== dc) { dc.focus(); dc.setSelectionRange(dc.value.length, dc.value.length); }
   if (ui.scrollTo) { const t = document.getElementById(ui.scrollTo); ui.scrollTo = null; if (t) t.scrollIntoView({ block: 'start' }); }
   syncSound();
 }
 function go(screen) {
-  if (ui.screen === 'tags' && screen !== 'tags') ui.notice = '';
+  if ((ui.screen === 'tags' || ui.screen === 'places') && screen !== ui.screen) ui.notice = '';
   if (screen === 'law' && ui.screen !== 'law') ui.lawSide = 'vp';
-  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', sndPreview: false });
-  if (screen === 'c1' || screen === 'c2') locate(false);
+  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false });
+  if (screen === 'c1' || screen === 'c2' || screen === 'places') locate(false);
   render();
 }
 
@@ -874,23 +1001,23 @@ function releaseScreen() { try { wakeLock && wakeLock.release(); } catch (e) {} 
 
 function plant() {
   const c = context(), now = Date.now();
-  if (c.ap.place && gps.status === 'ok') attachCoords(c.ap.place);
   const sel = { tag: c.tag, dur: cfg.dur, place: c.ap.place, hour: band(c.now), sp: cfg.sp, placeName: c.placeName };
   write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now), deep: cfg.deep !== false, sndSeed: hasSound() ? Sonido.newSeed() : null });
   go('plant');
   startTicker();
   holdScreen();
 }
-function finish(ok, elapsedMs) {
+// endAt = cuándo terminó de verdad (no cuándo volviste a la app).
+function finish(ok, elapsedMs, endAt) {
   const a = read(K.active, null);
   if (!a) return;
-  const h = hist(), entry = { at: Date.now(), from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs), deep: a.deep !== false };
+  const at = Math.round(endAt || Date.now()), h = hist(), entry = { at, start: a.startAt, from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs), deep: a.deep !== false };
   if (a.pauseUsed || a.pauseAt) entry.paused = true;
   // Qué sonó en la sesión, con su semilla: permite repetirla y estudiar qué sonidos acompañan tus éxitos.
   if (hasSound() && a.sndSeed != null) { const st = Sonido.settings(); if (st.on && !a.sndOff) entry.snd = { tone: st.tone, elems: st.elems, seed: a.sndSeed }; }
   h.push(entry);
   write(K.hist, h);
-  write(K.last, { state: ok ? 'E' : 'F', at: Date.now() });
+  write(K.last, { state: ok ? 'E' : 'F', at });
   write(K.result, { idx: h.length - 1, run: a, ok, elapsed: elapsedMs, startTime: a.startTime, reason: null });
   write(K.active, null);
   stopTicker(); releaseScreen();
@@ -910,14 +1037,14 @@ function evaluate() {
   if (away != null && a.pauseEnd) away = Math.max(away, a.pauseEnd);
   if (a.deep === false) away = null;
   if (away != null) {
-    if (away >= end) { write(K.active, a); finish(true, dur); return true; }
+    if (away >= end) { write(K.active, a); finish(true, dur, end); return true; }
     if (now - away > AWAY * 1000) {
       const runAway = away - a.startAt - (a.pausedMs || 0);
       if (runAway < GRACE * 1000) { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); return true; }
-      write(K.active, a); finish(false, runAway); return true;
+      write(K.active, a); finish(false, runAway, away); return true;
     }
   }
-  if (now >= end) { write(K.active, a); finish(true, dur); return true; }
+  if (now >= end) { write(K.active, a); finish(true, dur, end); return true; }
   write(K.active, { ...a, hiddenAt: null, seen: now });
   return false;
 }
@@ -979,7 +1106,7 @@ function forestEntries(text) {
 function recomputeFrom(list) {
   let prev = null;
   list.forEach((h) => {
-    const start = h.start || (h.at - (h.elapsed || 0));
+    const start = startOf(h);
     if (h.src === 'forest') h.from = !prev ? 'R' : start - prev.at > 24 * 3600 * 1000 ? 'R' : prev.ok ? 'E' : 'F';
     prev = h;
   });
@@ -992,10 +1119,10 @@ function fixTag() {
   const top = Object.keys(freq).sort((a, b) => freq[b] - freq[a])[0] || tags[0] || null;
   saveCfg({ tag: top });
 }
-function pickFile() {
+function pickFile(accept = '.csv,text/csv,text/plain', onText = importForestText) {
   const inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = '.csv,text/csv,text/plain';
-  inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) f.text().then(importForestText).catch((e) => { ui.notice = 'No pude leer el archivo: ' + esc(e.message); render(); }); });
+  inp.type = 'file'; inp.accept = accept;
+  inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) f.text().then(onText).catch((e) => { ui.notice = 'No pude leer el archivo: ' + esc(e.message); render(); }); });
   inp.click();
 }
 function importForestText(text) {
@@ -1003,7 +1130,7 @@ function importForestText(text) {
     const incoming = forestEntries(text);
     const current = hist(), keys = new Set(current.filter((h) => h.src === 'forest').map((h) => h.start));
     const fresh = incoming.filter((h) => !keys.has(h.start));
-    const merged = recomputeFrom([...current, ...fresh].sort((a, b) => (a.start || a.at) - (b.start || b.at)));
+    const merged = recomputeFrom([...current, ...fresh].sort((a, b) => startOf(a) - startOf(b)));
     write(K.hist, merged);
     const lastE = merged[merged.length - 1];
     const prevLast = read(K.last, null);
@@ -1021,7 +1148,7 @@ function importForestText(text) {
 
 /* ───────── Acciones ───────── */
 function attachCoords(name) {
-  if (gps.status !== 'ok') return;
+  if (!gpsPrecise()) return;
   const list = places.map((p) => (p.name === name && p.lat == null ? { ...p, lat: gps.lat, lng: gps.lng } : p));
   savePlaces(list);
 }
@@ -1031,7 +1158,40 @@ const A = {
   hideInstall: () => { saveSettings({ installHidden: true }); render(); },
   toggleSeed: () => { saveSettings({ seed: !settings.seed }); fixTag(); render(); },
   importForest: () => { ui.menu = false; render(); pickFile(); },
-  hideNotice: () => { ui.notice = ''; render(); },
+  hideNotice: () => { ui.notice = ''; ui.restore = null; render(); },
+  hideStorage: () => { storageFail = null; render(); },
+  exportBackup: () => { ui.menu = false; render(); exportBackup(); },
+  importBackup: () => { ui.menu = false; render(); pickFile('.json,application/json', importBackupText); },
+  restoreBackup: () => { if (ui.restore) restoreBackup(ui.restore); },
+  editPlace: (p) => { Object.assign(ui, { editPlace: p, draft: p, placeError: '', confirmDelPlace: false }); locate(false); render(); },
+  cancelPlace: () => { Object.assign(ui, { editPlace: null, draft: '', placeError: '', confirmDelPlace: false }); render(); },
+  renamePlace: () => {
+    const from = ui.editPlace, to = (ui.draft || '').trim();
+    if (!from) return;
+    if (!to) { ui.placeError = 'Escribe un nombre.'; render(); return; }
+    if (to !== from && placeNames().includes(to)) { ui.placeError = 'Ya tienes un lugar con ese nombre.'; render(); return; }
+    if (to !== from) { const n = renamePlace(from, to); ui.notice = `Renombré «${esc(from)}» como «${esc(to)}»${n ? ' en ' + n.toLocaleString('es-CO') + ' ' + (n === 1 ? 'sesión' : 'sesiones') : ''}.`; }
+    A.cancelPlace();
+  },
+  pinPlace: () => {
+    if (!ui.editPlace || !gpsPrecise()) return;
+    savePlaces(places.map((p) => (p.name === ui.editPlace ? { ...p, lat: gps.lat, lng: gps.lng } : p)));
+    ui.notice = `«${esc(ui.editPlace)}» queda fijado donde estás ahora.`; render();
+  },
+  unpinPlace: () => {
+    if (!ui.editPlace) return;
+    savePlaces(places.map((p) => { if (p.name !== ui.editPlace) return p; const { lat, lng, ...rest } = p; return rest; }));
+    ui.notice = `«${esc(ui.editPlace)}» ya no tiene ubicación: elígelo a mano o fíjalo de nuevo.`; render();
+  },
+  askDelPlace: () => { ui.confirmDelPlace = true; render(); },
+  keepPlace: () => { ui.confirmDelPlace = false; render(); },
+  delPlace: () => {
+    const name = ui.editPlace; if (!name) return;
+    savePlaces(places.filter((p) => p.name !== name));
+    if (cfg.place === name) saveCfg({ place: placeNames()[0] || null });
+    ui.notice = `Borré «${esc(name)}» de tus lugares.`;
+    A.cancelPlace();
+  },
   editTag: (t) => { Object.assign(ui, { editTag: t, draft: t, confirmMerge: false, tagError: '' }); render(); },
   cancelRename: () => { Object.assign(ui, { editTag: null, draft: '', confirmMerge: false, tagError: '' }); render(); },
   renameTag: (mode) => {
@@ -1065,21 +1225,21 @@ const A = {
     const name = (ui.draft || '').trim();
     if (!name) return;
     const exists = placeNames().includes(name);
-    const coords = gps.status === 'ok' ? { lat: gps.lat, lng: gps.lng } : {};
+    const coords = gpsPrecise() && !gpsMatch() ? { lat: gps.lat, lng: gps.lng } : {};
     savePlaces(exists ? places.map((p) => (p.name === name && p.lat == null ? { ...p, ...coords } : p)) : [...places, { name, ...coords }]);
     saveCfg({ placeAuto: false, place: name });
     ui.creatingPlace = false; ui.draft = ''; render();
   },
-  pickPlace: (p) => { attachCoords(p); saveCfg({ place: p, placeAuto: false }); if (gps.status === 'ok' && gpsMatch() && gpsMatch().name === p) saveCfg({ placeAuto: true }); render(); },
+  // Solo en «Lugar nuevo detectado» (GPS preciso y ningún lugar cerca) elegir un lugar guardado le asigna esta ubicación.
+  pickPlace: (p) => {
+    if (cfg.placeAuto && gpsPrecise() && !gpsMatch()) attachCoords(p);
+    saveCfg({ place: p, placeAuto: false });
+    const m = gpsMatch(); if (m && m.name === p) saveCfg({ placeAuto: true });
+    render();
+  },
   useGps: () => { saveCfg({ placeAuto: true }); locate(true); render(); },
   pickSp: (s) => { saveCfg({ sp: s }); render(); },
-  applyFix: () => {
-    const c = context(), sg = AR.suggest(c.sel, c.from, c.h, placeNames());
-    if (!sg) return;
-    const patch = {};
-    sg.changes.forEach((x) => { if (x.k === 'dur') patch.dur = x.v; else { patch.place = x.v; patch.placeAuto = false; } });
-    saveCfg(patch); render();
-  },
+  applyFix: () => { const c = context(); applyAdvice(advice(c.sel, c.from, c.h)); render(); },
   plant: () => plant(),
   cancelGrace: () => { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); },
   toggleDeep: () => {
@@ -1100,7 +1260,7 @@ const A = {
   },
   askQuit: () => { ui.confirmQuit = true; render(); },
   keepGoing: () => { ui.confirmQuit = false; render(); },
-  confirmQuit: () => { const a = read(K.active, null); if (a) { const now = Date.now(); write(K.active, endPause(a, now)); finish(false, runMs(a, now)); } },
+  confirmQuit: () => { const a = read(K.active, null); if (a) { const now = Date.now(); write(K.active, endPause(a, now)); finish(false, runMs(a, now), now); } },
   pickReason: (x) => {
     const r = read(K.result, null); if (!r) return;
     write(K.result, { ...r, reason: x });
@@ -1110,8 +1270,7 @@ const A = {
   retry: () => {
     const d = resultData();
     if (d) {
-      const after = hist().slice(0, d.r.idx + 1), sg = AR.suggest(d.sel, 'F', after, placeNames());
-      if (sg) { const patch = {}; sg.changes.forEach((x) => { if (x.k === 'dur') patch.dur = x.v; else { patch.place = x.v; patch.placeAuto = false; } }); saveCfg(patch); }
+      applyAdvice(advice(d.sel, 'F', hist().slice(0, d.r.idx + 1)));
     }
     go(d ? 'law' : 'c1');
   },
@@ -1225,10 +1384,10 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'sndVol') Sonido.save({ vol: Number(e.target.value) });
 });
 document.addEventListener('keydown', (e) => {
-  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
+  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else if (ui.editPlace) A.renamePlace(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
   if (e.target.id === 'decl' && e.key === 'Escape') A.cancelDecl();
   if (e.target.id === 'syncUrl' && e.key === 'Enter') { e.preventDefault(); A.connectSync(); }
-  if (e.target.id === 'draft' && e.key === 'Escape') { if (ui.editTag) A.cancelRename(); else A.cancelCreate(); }
+  if (e.target.id === 'draft' && e.key === 'Escape') { if (ui.editTag) A.cancelRename(); else if (ui.editPlace) A.cancelPlace(); else A.cancelCreate(); }
 });
 
 /* ───────── Arranque ───────── */
