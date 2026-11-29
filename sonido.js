@@ -181,7 +181,7 @@ const Sonido = (() => {
       }
     };
     // Volumen relativo de cada elemento, medido para que todos queden cerca de −24 dBFS y el tono un poco por debajo.
-    const LEVEL = { lluvia: 0.88, viento: 1.53, olas: 0.65, fuego: 0.56, tormenta: 0.55, arroyo: 0.6, tone: 0.49 };
+    const LEVEL = { lluvia: 0.88, viento: 1.53, olas: 0.65, fuego: 0.56, tormenta: 0.55, arroyo: 0.6, tone: 0.51 };
 
     const live = {};
     let tone = null;
@@ -210,17 +210,18 @@ const Sonido = (() => {
       if (tone && tone.freq === freq) return;
       if (tone) { drop(tone.g, tone.src, fade); tone = null; }
       if (!freq) return;
-      const g = gain(0), o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator();
-      o1.frequency.value = freq; o2.frequency.value = freq / 2; lfo.frequency.value = 0.08;
-      const g2 = gain(0.35), depth = gain(0.15);
-      o1.connect(g); o2.connect(g2); g2.connect(g);
+      // Solo la frecuencia elegida (sin octavas añadidas), con una "respiración" de volumen muy lenta.
+      const g = gain(0), o1 = ctx.createOscillator(), lfo = ctx.createOscillator();
+      o1.frequency.value = freq; lfo.frequency.value = 0.08;
+      const depth = gain(0.15);
+      o1.connect(g);
       const breath = gain(1); g.connect(breath); breath.connect(out);
       lfo.connect(depth); depth.connect(breath.gain);
       const t = ctx.currentTime;
-      [o1, o2, lfo].forEach((n) => n.start(t));
+      [o1, lfo].forEach((n) => n.start(t));
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(0.12 * LEVEL.tone, t + fade);
-      tone = { freq, g, src: [o1, o2, lfo] };
+      tone = { freq, g, src: [o1, lfo] };
     }
     function tick(until) { Object.keys(live).forEach((id) => live[id].tick(until)); }
     function stop(fade = 1.5) {
