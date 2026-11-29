@@ -523,7 +523,7 @@ function screenPlant() {
   ui._plantKey = vv.key;
   const v = a.sel.tag && AR.verbOf(a.sel.tag);
   const quitRow = `<div class="row" style="width:100%;gap:10px;align-items:stretch"><button class="btn danger big quit" data-act="askQuit"><span>Rendirme</span><small>el árbol se seca</small></button>${pauseSwitch(paused, used, pauseLeft)}</div>`;
-  const wakeNote = wakeFail && a.deep !== false && !paused ? `<div class="card warn" style="gap:4px;padding:10px 14px;width:100%"><span style="font-size:13px;line-height:1.45;color:#F5D9CF">Este iPhone no deja mantener la pantalla encendida (hace falta iOS 18.4 o posterior). Si se apaga, cuenta como salir: sube el bloqueo automático en Ajustes › Pantalla y brillo, o desactiva Enfoque profundo en los primeros ${GRACE} s.</span></div>` : '';
+  const wakeNote = wakeFail && a.deep !== false && !paused ? `<div class="card warn" style="gap:4px;padding:10px 14px;width:100%"><span style="font-size:13px;line-height:1.45;color:#F5D9CF">La pantalla no se mantiene encendida (hace falta iOS 18.4 o posterior). Si se apaga, cuenta como salir: sube el bloqueo automático en Ajustes o desactiva Enfoque profundo en los primeros ${GRACE}\u00A0s.</span></div>` : '';
   return `<section class="screen" style="align-items:center;gap:16px">
   ${paused ? pauseBanner() : deepBanner(a, vv)}
   ${wakeNote}
@@ -789,9 +789,9 @@ function screenForest() {
   <div class="card" style="padding:16px;gap:12px"><div class="row label" style="justify-content:space-between"><span>P(éxito) por ${ui.par.toLowerCase()}</span><span>desde E · desde F</span></div>
     ${keys.map((x) => { const a = pr(x, 'E'), b = pr(x, 'F'); return `<div class="prow"><div style="font-weight:${x === val ? 600 : 400}">${esc(lab(x))}</div><div class="bar" style="height:10px"><div style="height:10px;width:${a || 0}%;background:${x === val ? '#7DDB8B' : '#5E7F6B'}"></div></div><div class="v">${f(a)} · ${f(b)}</div></div>`; }).join('')}
   </div>
-  ${best != null ? `<div class="card" style="background:var(--s2);border:none;border-radius:16px;gap:6px"><div class="eyebrow" style="color:var(--ok)">Tu 20 % que rinde</div><div style="font-size:14px;line-height:1.5">Por ${ui.par.toLowerCase()}: <strong>${esc(lab(best))}</strong> es tu mejor valor (${pc(pr(best, 'E'))} tras un éxito).${worst != null ? ` <strong>${esc(lab(worst))}</strong> es el más frágil: tras un abandono solo llegas al ${pc(pr(worst, 'F'))}.` : ''}</div></div>` : `<div class="muted">Aún no hay historial para este parámetro. Cada sesión que termines llenará este grafo.</div>`}
+  ${best != null ? `<div class="card" style="background:var(--s2);border:none;border-radius:16px;gap:6px"><div class="eyebrow" style="color:var(--ok)">Tu 20 % que rinde</div><div style="font-size:14px;line-height:1.5">Por ${ui.par.toLowerCase()}: <strong>${esc(lab(best))}</strong> es tu mejor valor (${pc(pr(best, 'E'))} tras un éxito).${worst != null && worst !== best ? ` <strong>${esc(lab(worst))}</strong> es el más frágil: tras un abandono solo llegas al ${pc(pr(worst, 'F'))}.` : ''}</div></div>` : `<div class="muted">Aún no hay historial para este parámetro. Cada sesión que termines llenará este grafo.</div>`}
   <div class="card" style="padding:16px"><div class="row label" style="justify-content:space-between"><span>Tu matriz global</span><span>éxito · abandono · sesiones</span></div>
-    ${['E', 'F', 'R'].map((st) => { const [e, n] = AR.global(st, h); const p = n ? Math.round(100 * e / n) : null; return `<div class="prow"><div>Desde ${st}</div><div class="bar" style="height:10px;background:#4A3A33"><div style="height:10px;width:${p || 0}%;background:#7DDB8B"></div></div><div class="v">${p == null ? '—' : pc(p) + ' · ' + pc(100 - p)} · ${n}</div></div>`; }).join('')}
+    ${['E', 'F', 'R'].map((st) => { const [e, n] = AR.global(st, h); const p = n ? Math.round(100 * e / n) : null; return `<div class="prow" style="grid-template-columns:70px 1fr 132px"><div>Desde ${st}</div><div class="bar" style="height:10px;background:#4A3A33"><div style="height:10px;width:${p || 0}%;background:#7DDB8B"></div></div><div class="v">${p == null ? '—' : pc(p) + ' · ' + pc(100 - p)} · ${n}</div></div>`; }).join('')}
     <div class="muted">Probabilidad de que la siguiente sesión termine en éxito según cómo terminó la anterior. Se actualiza con cada árbol.</div>
   </div>
   ${accuracyCard()}
@@ -809,14 +809,15 @@ function accuracyCard() {
   const head = '<div class="row label" style="justify-content:space-between"><span>¿Acierta el pronóstico?</span><span>con tu historial real</span></div>';
   if (r.n < 50) return `<div class="card" style="padding:16px;gap:8px">${head}<div class="muted" style="font-size:13px">Hace falta más historial: hay ${r.n.toLocaleString('es-CO')} ${r.n === 1 ? 'sesión' : 'sesiones'} con estado de partida y se necesitan al menos 50. Importa tu historial de Forest o sigue plantando.</div></div>`;
   const better = r.brier < r.base;
-  const rows = r.bins.filter((b) => b.n).map((b) => `<div class="prow" style="grid-template-columns:76px 1fr 84px"><div>${Math.round(b.lo * 100)}–${pc(Math.round(b.hi * 100))}</div><div class="muted" style="font-size:13px">dijo ${pc(Math.round(b.said * 100))} · pasó <b style="color:${Math.abs(b.got - b.said) <= 0.1 ? 'var(--ok)' : 'var(--amber)'}">${pc(Math.round(b.got * 100))}</b></div><div class="v">${b.n.toLocaleString('es-CO')} ${b.n === 1 ? 'sesión' : 'ses.'}</div></div>`).join('');
+  const g4 = 'display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:8px;font-size:13px;font-variant-numeric:tabular-nums;align-items:baseline';
+  const rows = r.bins.filter((b) => b.n).map((b) => `<div style="${g4}"><span>${Math.round(b.lo * 100)}–${pc(Math.round(b.hi * 100))}</span><span style="text-align:right;color:var(--tx2)">${pc(Math.round(b.said * 100))}</span><b style="text-align:right;color:${Math.abs(b.got - b.said) <= 0.1 ? 'var(--ok)' : 'var(--amber)'}">${pc(Math.round(b.got * 100))}</b><span style="text-align:right;color:var(--mut)">${b.n.toLocaleString('es-CO')}</span></div>`).join('');
   const tuneBox = !tn ? `<button class="btn ghost" data-act="tuneW">Ajustar los pesos con mi historial</button>`
     : tn === 'few' ? '<div class="muted">Hacen falta al menos 80 sesiones para ajustar los pesos sin engañarse.</div>'
     : tn.test < tn.current - 0.001 ? `<div class="card dashed" style="gap:8px"><div style="font-size:13px;line-height:1.5">Con pesos ajustados (${esc(wTxt(tn.w))}), el error en tus ${tn.n.toLocaleString('es-CO')} sesiones más recientes baja de ${dec(tn.current)} a <b style="color:var(--ok)">${dec(tn.test)}</b>. Se ajustaron con el 70&nbsp;% más antiguo de tu historial.</div><div class="grid2"><button class="btn ghost" data-act="dropTune">Dejarlos así</button><button class="btn" data-act="useTune">Usar estos pesos</button></div></div>`
     : `<div class="muted">Tus pesos actuales ya funcionan igual o mejor que cualquier ajuste en tus sesiones más recientes (error ${dec(tn.current)}).</div>`;
   return `<div class="card" style="padding:16px;gap:10px">${head}
     <div style="font-size:14px;line-height:1.5">Probé el pronóstico con tus ${r.n.toLocaleString('es-CO')} sesiones, cada una pronosticada solo con las anteriores. Error medio (Brier): <b style="color:${better ? 'var(--ok)' : 'var(--ko)'}">${dec(r.brier)}</b>; sin etiqueta, duración, lugar ni hora sería ${dec(r.base)}. Más bajo es mejor.</div>
-    <div class="col" style="gap:6px"><div class="row label" style="justify-content:space-between;font-size:12px"><span>Cuando dijo…</span><span>¿cuántas veces pasó?</span></div>${rows}</div>
+    <div class="col" style="gap:6px"><div class="label" style="${g4};font-size:12px"><span>Tramo</span><span style="text-align:right">Dijo</span><span style="text-align:right">Pasó</span><span style="text-align:right">Sesiones</span></div>${rows}</div>
     <div class="muted">Un pronóstico bien calibrado acierta en la misma proporción que promete (verde: a 10 puntos o menos).</div>
     <div class="muted">Pesos en uso: ${esc(wTxt(AR.W))}${custom ? ' (ajustados)' : ''}.</div>
     ${custom ? '<button class="btn link" data-act="resetW" style="align-self:flex-start;padding:0">Volver a los pesos originales</button>' : ''}
@@ -923,7 +924,7 @@ function screenPlaces() {
   return `<section class="screen">
   <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Lugares</h1></div>
   ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
-  <div class="muted" style="font-size:13px;line-height:1.5">Arraigo reconoce cada lugar por GPS en un radio de ${RADIUS} m. «Fijar aquí» guarda tu ubicación actual para ese lugar; «Quitar ubicación» hace que deje de reconocerse solo.</div>
+  <div class="muted" style="font-size:13px;line-height:1.5">Arraigo reconoce cada lugar por GPS en un radio de ${RADIUS}\u00A0m. «Fijar aquí» guarda tu ubicación actual para ese lugar; «Quitar ubicación» hace que deje de reconocerse solo.</div>
   <div class="muted">${gpsLine}</div>
   <div class="col">${places.length ? places.map(row).join('') : '<div class="muted">Aún no tienes lugares. Créalos en el paso 2 de «Configurar sesión».</div>'}</div>
 </section>`;

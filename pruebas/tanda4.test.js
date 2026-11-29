@@ -20,7 +20,7 @@ ok(eq < 1e-9, 'backtest = forecast() sesión por sesión (dif. máx ' + eq + ') 
 const r = JSON.parse(w.E('JSON.stringify(AR.backtest(hist()))'));
 ok(r.brier < r.base, `Brier del modelo ${r.brier.toFixed(3)} < solo estado de partida ${r.base.toFixed(3)}`);
 w.E("go('forest')"); const tx = w.document.getElementById('app').textContent;
-ok(/¿Acierta el pronóstico\?/.test(tx) && /Probé el pronóstico con tus 400 sesiones/.test(tx) && /dijo \d+ % · pasó/.test(tx), 'tarjeta en Bosque y estadísticas');
+ok(/¿Acierta el pronóstico\?/.test(tx) && /Probé el pronóstico con tus 400 sesiones/.test(tx) && /TramoDijoPasóSesiones/.test(tx), 'tarjeta en Bosque y estadísticas');
 const t0 = Date.now(); w.E('A.tuneW()'); const ms = Date.now() - t0;
 const tn = JSON.parse(w.E('JSON.stringify(ui.tuned)'));
 ok(tn && tn.n > 50 && typeof tn.test === 'number', `ajuste 70/30 en ${ms} ms: actual ${tn.current.toFixed(3)} → ajustado ${tn.test.toFixed(3)} · ${JSON.stringify(tn.w)}`);

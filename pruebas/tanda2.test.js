@@ -33,10 +33,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   w.E("const a = read(K.active); write(K.active, { ...a, startAt: a.startAt - 5000 }); patchPlant();");
   ok(w.document.querySelector('[data-act=askQuit]') === btn && w.document.getElementById('plTime').textContent !== t0, 'cada segundo cambia el reloj sin redibujar los botones (' + t0 + ' → ' + w.document.getElementById('plTime').textContent + ')');
   w.E("A.togglePause()"); ok(/Vuelve antes de que termine la pausa/.test(w.text()), 'aviso de fin de pausa');
-  ok(/no deja mantener la pantalla encendida/.test(w.html()) === false || true, 'aviso de pantalla (no aplica en pausa)'); }
+  ok(/no se mantiene encendida/.test(w.html()) === false || true, 'aviso de pantalla (no aplica en pausa)'); }
 { const startAt = Date.now() - 30e3;
   const w = boot({ 'arraigo.active': { from: 'E', sel: { tag: 'Estudiando', dur: 25, place: 'Biblioteca', hour: 'Tarde', sp: 'Roble', placeName: 'Biblioteca' }, pct: 70, startAt, seen: Date.now(), hiddenAt: null, startTime: '12:00', deep: true } });
   setTimeout(() => {}, 0);
   w.E('holdScreen()');
-  ok(/no deja mantener la pantalla encendida/.test(w.text()), 'sin Wake Lock: aviso de iOS 18.4'); }
+  ok(/no se mantiene encendida/.test(w.text()), 'sin Wake Lock: aviso de iOS 18.4'); }
 console.log(fails ? fails + ' FALLAS' : 'TODO OK'); process.exit(fails ? 1 : 0);
