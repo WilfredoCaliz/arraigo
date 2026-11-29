@@ -179,6 +179,20 @@ const I = {
   lock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
   share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>'
 };
+/* Íconos de los sonidos de sesión (trazo, color del texto). */
+const svgS = (d, size = 26) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SND_ICON = {
+  lluvia: '<path d="M7 14a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 7a3.5 3.5 0 0 1 .5 7H7z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
+  viento: '<path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/>',
+  olas: '<path d="M2 9c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2"/><path d="M2 14c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2"/><path d="M2 19c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2"/>',
+  fuego: '<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z"/><path d="M5 21h14"/>',
+  tormenta: '<path d="M7 13a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 6a3.5 3.5 0 0 1 .5 7"/><path d="M13 11l-3 5h4l-3 5"/>',
+  arroyo: '<path d="M4 20c4-2 2-6 6-8s4-4 2-8"/><path d="M11 20c4-2 2-6 6-8s4-4 2-8"/><circle cx="7" cy="9" r="1"/><circle cx="16" cy="17" r="1"/>',
+  wave: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
+  play: '<path d="M7 5v14l11-7z" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/>',
+  next: '<path d="M9 6l6 6-6 6"/>'
+};
 const chip = (label, on, act, arg, extra = '') => `<button class="chip ${on ? 'on' : ''} ${extra}" data-act="${act}" data-arg="${esc(arg)}" aria-pressed="${on}">${esc(label)}</button>`;
 const tree = (color, color2, size, label) => `<svg width="${size}" height="${size}" viewBox="0 0 220 220" role="img" aria-label="${esc(label)}"><rect x="0" y="128" width="220" height="92" fill="#1E3026"/><path d="M0 128 H220" stroke="#3B5A48" stroke-width="2"/><path d="M110 128 C108 150 96 162 80 176 M110 128 C112 152 126 164 142 180 M110 128 V196 M102 150 C92 156 84 152 74 160 M118 150 C130 158 140 152 150 160" stroke="#5E7F6B" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="105" y="84" width="10" height="44" rx="3" fill="#8A6A4A"/><circle cx="110" cy="72" r="30" fill="${color}"/><circle cx="88" cy="88" r="18" fill="${color}"/><circle cx="132" cy="88" r="18" fill="${color2}"/></svg>`;
 const identity = (tag, lead = ['Hoy decides quién eres', 'Hoy eres alguien que ', 'Hoy decides ser: ']) => {
@@ -187,7 +201,7 @@ const identity = (tag, lead = ['Hoy decides quién eres', 'Hoy eres alguien que 
 };
 
 /* ───────── Estado de la sesión de configuración ───────── */
-const ui = { screen: 'c1', menu: false, creatingTag: false, creatingPlace: false, draft: '', showAll: false, confirmQuit: false, confirmClear: false, per: 'Mes', par: 'Lugar', val: 'Biblioteca', reason: null, notice: '' };
+const ui = { screen: 'c1', menu: false, creatingTag: false, creatingPlace: false, draft: '', showAll: false, confirmQuit: false, confirmClear: false, per: 'Mes', par: 'Lugar', val: 'Biblioteca', reason: null, notice: '', sndPreview: false };
 
 function context() {
   const h = hist(), from = startState(), ap = activePlace();
@@ -295,6 +309,7 @@ function screenC2() {
       <div class="muted">o elige uno guardado (se recordará esta ubicación):</div><div class="scroller">${chips}</div>` : `<div class="scroller">${chips}<button class="chip add" data-act="startCreatePlace">+ Crear lugar</button>${!cfg.placeAuto ? `<button class="chip add" data-act="useGps">Usar GPS</button>` : ''}</div>`}
   </div>
   <div class="card" style="flex-direction:row;align-items:center;gap:12px;border-radius:14px;padding:12px 14px">${I.clock.replace('width="14" height="14"', 'width="18" height="18"')}<div class="col grow" style="gap:2px"><span style="font-size:13px;font-weight:600">Hora de inicio: ${hhmm(c.now)} · ${band(c.now)}</span><span class="muted">Se registra sola al plantar</span></div></div>
+  ${soundCard()}
   ${sg ? `<div class="card warn"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">Pronóstico de <strong>${c.pct}%</strong>. Para subir a <strong>${pct(sg.P)}%</strong>, cambia ${sg.changes.map((x) => (x.k === 'dur' ? 'la duración a ' + x.label : 'el lugar a ' + esc(x.label))).join(' y ')}.</div><button class="btn warn" data-act="applyFix">Aplicar sugerencia</button></div>` : ''}
   <button class="btn big cta" data-act="plant">${c.pct >= 60 ? 'Plantar · ' + c.pct + '% de éxito' : 'Plantar de todos modos'}</button>
 </section>`;
@@ -364,6 +379,7 @@ function screenPlant() {
     : `<div class="big-num" style="font-size:64px" aria-label="Tiempo restante">${mmss(left)}</div>
   <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5;max-width:300px">${!a.sel.tag ? 'Cada minuto confirma quién decides ser.' : v ? `Cada minuto confirma que eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : `Cada minuto confirma que decides ser: <span style="color:var(--ok);font-weight:600">${esc(a.sel.tag)}</span>.`}</div>`}
   <div class="col" style="width:100%;gap:10px;margin-top:auto">
+    ${soundBar(a, paused)}
     ${inGrace ? `<button class="btn ghost big" data-act="cancelGrace">Cancelar sin penalización (${GRACE - el})</button>`
       : ui.confirmQuit ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;color:#F5D9CF">¿Seguro? Si te rindes, el árbol se seca.</div><div class="grid2"><button class="btn ghost" data-act="keepGoing">Seguir enfocado</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="confirmQuit">Rendirme</button></div></div>`
       : quitRow}
@@ -654,7 +670,77 @@ function screenSync() {
 </section>`;
 }
 
-const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync };
+/* ───────── Sonidos de sesión (motor en sonido.js) ───────── */
+const hasSound = () => typeof Sonido !== 'undefined';
+// Decide qué debe sonar ahora: la sesión activa (salvo en pausa o silenciada) o la muestra de la pantalla de sonido.
+function syncSound() {
+  if (!hasSound()) return;
+  const a = read(K.active, null), on = Sonido.settings().on;
+  if (a) Sonido.setPlaying(on && !a.sndOff && !isPaused(a, Date.now()), a.sndSeed);
+  else if (ui.screen === 'sound' && ui.sndPreview && on) Sonido.setPlaying(true);
+  else Sonido.end();
+}
+function soundCard() {
+  if (!hasSound()) return '';
+  const st = Sonido.settings(), what = st.on ? Sonido.describe() : 'Apagado';
+  return `<button class="card rowcard" data-act="openSound" aria-label="Sonido de la sesión: ${esc(what)}. Ajustar">
+    <span style="display:flex;color:${st.on ? 'var(--ok)' : 'var(--mut)'}">${svgS(SND_ICON.wave, 18)}</span>
+    <span class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600">Sonido de la sesión</span><span class="muted ell">${esc(what)}</span></span>
+    <span style="display:flex;color:var(--mut)">${svgS(SND_ICON.next, 18)}</span>
+  </button>`;
+}
+function soundBar(a, paused) {
+  if (!hasSound()) return '';
+  const st = Sonido.settings();
+  if (!st.on) return `<div class="row sndbar"><span style="display:flex;color:var(--mut)">${svgS(SND_ICON.wave, 20)}</span><span class="muted grow" style="font-size:13px">Sonido apagado</span><button class="btn link" style="color:var(--ok)" data-act="openSound">Activar</button></div>`;
+  const blocked = !paused && !a.sndOff && Sonido.status() === 'blocked';
+  const on = !paused && !a.sndOff && !blocked;
+  const line = paused ? 'En pausa con la sesión' : a.sndOff ? 'Sonido en pausa · la sesión sigue' : blocked ? 'Toca ▶ para activar el sonido' : 'Sonando con tu sesión';
+  return `<div class="row sndbar" role="group" aria-label="Sonido de la sesión">
+    <span style="display:flex;color:${on ? 'var(--ok)' : 'var(--mut)'}">${svgS(SND_ICON.wave, 20)}</span>
+    <span class="col grow" style="gap:2px;min-width:0"><span class="muted"${blocked ? ' style="color:var(--amber)"' : ''}>${line}</span><span class="ell" style="font-size:14px;font-weight:500">${esc(Sonido.describe())}</span></span>
+    <button class="btn link" style="padding:0 8px;color:var(--ok)" data-act="openSound">Ajustar</button>
+    <button class="iconbtn" data-act="sndMute" aria-label="${on ? 'Pausar sonido' : 'Reanudar sonido'}" ${paused ? 'disabled' : ''}>${svgS(on ? SND_ICON.pause : SND_ICON.play, 18)}</button>
+  </div>`;
+}
+function screenSound() {
+  if (!hasSound()) return screenC1();
+  const st = Sonido.settings(), a = read(K.active, null), full = st.elems.length >= Sonido.MAX, off = !st.on;
+  const tag = a ? a.sel.tag : context().tag;
+  const tones = [null, ...Sonido.TONES].map((f) => `<button class="chip tone ${st.tone === f ? 'on' : ''}" data-act="sndTone" data-arg="${f || 0}" role="radio" aria-checked="${st.tone === f}">${f ? f + ' Hz' : 'Ninguno'}</button>`).join('');
+  const tiles = Sonido.ELEMS.map((e) => {
+    const on = st.elems.includes(e.id), dis = !on && full;
+    return `<button class="snd ${on ? 'on' : ''}" data-act="sndElem" data-arg="${e.id}" aria-pressed="${on}" ${dis ? 'disabled' : ''}>${svgS(SND_ICON[e.id])}<span>${esc(e.name)}</span></button>`;
+  }).join('');
+  return `<section class="screen" style="gap:16px">
+  <div class="row" style="gap:12px"><button class="iconbtn" data-act="sndBack" aria-label="${a ? 'Volver a la sesión' : 'Volver al paso 2'}">${I.back}</button><div class="col" style="gap:2px;min-width:0"><h1 class="h2">Sonido de la sesión</h1><span class="muted ell" style="font-size:13px">${a ? 'Sesión en curso · ' : 'Etiqueta: '}${esc(tag || 'Sin etiqueta')}</span></div></div>
+  <div class="card" style="flex-direction:row;align-items:center;gap:12px">
+    <div class="col grow" style="gap:4px"><span id="lblSnd" style="font-size:15px;font-weight:600">Sonar durante la sesión</span><span class="muted" style="font-size:13px">Los sonidos acompañan tu sesión de Arraigo y se apagan al terminar.</span></div>
+    <button class="switch ${st.on ? 'on' : ''}" data-act="sndToggle" role="switch" aria-checked="${st.on}" aria-labelledby="lblSnd"><span></span></button>
+  </div>
+  <div class="col" style="gap:18px;transition:opacity .2s${off ? ';opacity:.4' : ''}"${off ? ' inert aria-disabled="true"' : ''}>
+    <div class="col" style="gap:8px">
+      <div class="row" style="justify-content:space-between"><span class="label">Tono de fondo</span><span class="muted">Opción estética · uno a la vez</span></div>
+      <div class="grid4" role="radiogroup" aria-label="Tono de fondo">${tones}</div>
+    </div>
+    <div class="col" style="gap:8px">
+      <div class="row" style="justify-content:space-between"><span class="label">Naturaleza</span><span class="muted">${st.elems.length} de ${Sonido.MAX}</span></div>
+      <div class="grid3">${tiles}</div>
+      ${full ? `<div class="muted" style="color:var(--amber)">Máximo ${Sonido.MAX} a la vez: quita uno para elegir otro.</div>` : ''}
+    </div>
+    <div class="col">
+      <label class="row" for="sndVol" style="justify-content:space-between"><span class="label">Volumen de la mezcla</span><span id="sndVolLbl" style="font-size:13px;color:var(--tx2)">${st.vol} %</span></label>
+      <input type="range" id="sndVol" min="0" max="100" step="5" value="${st.vol}">
+    </div>
+  </div>
+  <div class="col cta" style="gap:10px">
+    ${a ? `<div class="muted" style="text-align:center">Los cambios suenan al instante en tu sesión.</div><button class="btn big" data-act="sndBack">Listo</button>`
+      : `<div class="grid2"><button class="btn ghost big" data-act="sndPreview" aria-pressed="${ui.sndPreview}" ${off ? 'disabled' : ''}>${svgS(ui.sndPreview ? SND_ICON.pause : SND_ICON.play, 16)}<span style="margin-left:8px">${ui.sndPreview ? 'Detener' : 'Escuchar'}</span></button><button class="btn big" data-act="sndBack">Listo</button></div>`}
+  </div>
+</section>`;
+}
+
+const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound };
 const app = document.getElementById('app');
 function render() {
   const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
@@ -666,10 +752,11 @@ function render() {
   const dc = document.getElementById('decl');
   if (dc && ui.editingDecl && document.activeElement !== dc) { dc.focus(); dc.setSelectionRange(dc.value.length, dc.value.length); }
   if (ui.scrollTo) { const t = document.getElementById(ui.scrollTo); ui.scrollTo = null; if (t) t.scrollIntoView({ block: 'start' }); }
+  syncSound();
 }
 function go(screen) {
   if (ui.screen === 'tags' && screen !== 'tags') ui.notice = '';
-  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '' });
+  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', sndPreview: false });
   if (screen === 'c1' || screen === 'c2') locate(false);
   render();
 }
@@ -683,7 +770,7 @@ function plant() {
   const c = context(), now = Date.now();
   if (c.ap.place && gps.status === 'ok') attachCoords(c.ap.place);
   const sel = { tag: c.tag, dur: cfg.dur, place: c.ap.place, hour: band(c.now), sp: cfg.sp, placeName: c.placeName };
-  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now), deep: cfg.deep !== false });
+  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now), deep: cfg.deep !== false, sndSeed: hasSound() ? Sonido.newSeed() : null });
   go('plant');
   startTicker();
   holdScreen();
@@ -693,6 +780,8 @@ function finish(ok, elapsedMs) {
   if (!a) return;
   const h = hist(), entry = { at: Date.now(), from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs), deep: a.deep !== false };
   if (a.pauseUsed || a.pauseAt) entry.paused = true;
+  // Qué sonó en la sesión, con su semilla: permite repetirla y estudiar qué sonidos acompañan tus éxitos.
+  if (hasSound() && a.sndSeed != null) { const st = Sonido.settings(); if (st.on && !a.sndOff) entry.snd = { tone: st.tone, elems: st.elems, seed: a.sndSeed }; }
   h.push(entry);
   write(K.hist, h);
   write(K.last, { state: ok ? 'E' : 'F', at: Date.now() });
@@ -731,7 +820,7 @@ function startTicker() {
   ticker = setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     if (evaluate()) return;
-    if (ui.screen === 'plant') render();
+    if (ui.screen === 'plant') render(); else syncSound();
   }, 1000);
 }
 function stopTicker() { if (ticker) clearInterval(ticker); ticker = null; }
@@ -960,7 +1049,25 @@ const A = {
   saveDecl: () => { saveSettings({ declaration: (ui.declDraft || '').trim().slice(0, 280) }); ui.editingDecl = false; ui.declDraft = ''; render(); },
   per: (p) => { ui.per = p; render(); },
   par: (p) => { ui.par = p; ui.val = null; render(); },
-  val: (v) => { ui.val = v; render(); }
+  val: (v) => { ui.val = v; render(); },
+  openSound: () => go('sound'),
+  sndBack: () => go(read(K.active, null) ? 'plant' : 'c2'),
+  sndToggle: () => { Sonido.save({ on: !Sonido.settings().on }); if (!Sonido.settings().on) ui.sndPreview = false; render(); },
+  sndTone: (f) => { Sonido.save({ tone: Number(f) || null }); render(); },
+  sndElem: (id) => {
+    const st = Sonido.settings(), on = st.elems.includes(id);
+    if (!on && st.elems.length >= Sonido.MAX) return;
+    Sonido.save({ elems: on ? st.elems.filter((x) => x !== id) : [...st.elems, id] });
+    render();
+  },
+  sndPreview: () => { ui.sndPreview = !ui.sndPreview; render(); },
+  sndMute: () => {
+    const a = read(K.active, null);
+    if (!a) return;
+    if (!a.sndOff && Sonido.status() === 'blocked') { Sonido.resume(); return; }
+    write(K.active, { ...a, sndOff: !a.sndOff });
+    render();
+  }
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
@@ -973,6 +1080,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'draft') { ui.draft = e.target.value; if (ui.confirmMerge) { ui.confirmMerge = false; render(); } }
   if (e.target.id === 'decl') ui.declDraft = e.target.value;
   if (e.target.id === 'syncUrl') ui.syncDraft = e.target.value;
+  if (e.target.id === 'sndVol') { const v = Number(e.target.value), l = document.getElementById('sndVolLbl'); Sonido.setVolume(v); if (l) l.textContent = v + ' %'; }
   if (e.target.id === 'dur') {
     cfg.dur = Number(e.target.value);
     const m = document.getElementById('durMin'), r = document.getElementById('durRange');
@@ -980,7 +1088,10 @@ document.addEventListener('input', (e) => {
     if (r) r.textContent = AR.DUR.label[AR.bucket(cfg.dur)];
   }
 });
-document.addEventListener('change', (e) => { if (e.target.id === 'dur') { saveCfg({ dur: Number(e.target.value) }); render(); } });
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'dur') { saveCfg({ dur: Number(e.target.value) }); render(); }
+  if (e.target.id === 'sndVol') Sonido.save({ vol: Number(e.target.value) });
+});
 document.addEventListener('keydown', (e) => {
   if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
   if (e.target.id === 'decl' && e.key === 'Escape') A.cancelDecl();
@@ -990,6 +1101,8 @@ document.addEventListener('keydown', (e) => {
 
 /* ───────── Arranque ───────── */
 (function boot() {
+  // Si iOS detiene o reanuda el audio, se actualiza la barra de sonido.
+  if (hasSound()) Sonido.onChange(() => { if (ui.screen === 'plant' || ui.screen === 'sound') render(); });
   const a = read(K.active, null);
   if (a) {
     ui.screen = 'plant';
