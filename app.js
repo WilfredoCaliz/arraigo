@@ -296,7 +296,30 @@ function screenC2() {
 </section>`;
 }
 
-const GRACE = 10, AWAY = 10;
+const GRACE = 10, AWAY = 10, PAUSE = 300;
+/* Pausa de 5 min: una por sesión. Mientras dura, el reloj se detiene y salir de la app no seca el árbol.
+   a.pauseAt = inicio de la pausa en curso · a.pausedMs = tiempo ya pausado · a.pauseUsed · a.pauseEnd = cuándo terminó. */
+const pauseLimit = (a) => a.pauseAt + PAUSE * 1000;
+const isPaused = (a, now) => !!a.pauseAt && now < pauseLimit(a);
+const pausedMs = (a, now) => (a.pausedMs || 0) + (a.pauseAt ? Math.min(now, pauseLimit(a)) - a.pauseAt : 0);
+const runMs = (a, now) => Math.max(0, now - a.startAt - pausedMs(a, now));
+const endPause = (a, now) => (a.pauseAt ? { ...a, pausedMs: pausedMs(a, now), pauseAt: null, pauseUsed: true, pauseEnd: Math.min(now, pauseLimit(a)) } : a);
+const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+function pauseBanner() {
+  return `<div class="row pausebar">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F4BE4F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+    <div class="col grow" style="gap:2px;min-width:0"><span style="font-size:13px;font-weight:600;color:var(--coin)">En pausa · el árbol descansa</span><span class="muted" style="color:#D9CDA8">Puedes salir de la app sin secarlo.</span></div>
+  </div>`;
+}
+function pauseSwitch(paused, used, leftS) {
+  const sub = paused ? mmss(leftS) : used ? 'usada' : '5 min';
+  const aria = paused ? 'Pausa activa: quedan ' + mmss(leftS) + '. Toca para reanudar' : used ? 'Pausa ya usada en esta sesión' : 'Pausar la sesión 5 minutos';
+  return `<button class="pausebtn ${paused ? 'on' : ''}" data-act="togglePause" role="switch" aria-checked="${paused}" aria-label="${aria}" ${used ? 'disabled' : ''}>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+    <span class="col grow" style="gap:1px;align-items:flex-start;min-width:0"><span class="t">Pausa</span><span class="s">${sub}</span></span>
+    <span class="track"></span>
+  </button>`;
+}
 function deepBanner(a, inGrace, el) {
   const deep = a.deep !== false, locked = !inGrace;
   const sub = inGrace ? `Puedes cambiarlo durante ${GRACE - el} s` : deep ? `Salir más de ${AWAY} s seca el árbol` : 'Puedes usar otras apps sin secar el árbol';
@@ -310,28 +333,36 @@ function deepBanner(a, inGrace, el) {
 function screenPlant() {
   const a = read(K.active, null);
   if (!a) return screenC1();
-  const total = a.sel.dur * 60, el = Math.min(total, Math.floor((Date.now() - a.startAt) / 1000)), left = total - el, prog = el / total;
-  const circ = 2 * Math.PI * 140, inGrace = el < GRACE;
+  const now = Date.now(), total = a.sel.dur * 60, el = Math.min(total, Math.floor(runMs(a, now) / 1000)), left = total - el, prog = el / total;
+  const circ = 2 * Math.PI * 140, circ2 = 2 * Math.PI * 124, inGrace = el < GRACE;
+  const paused = isPaused(a, now), used = !!a.pauseUsed && !paused;
+  const pauseLeft = paused ? Math.max(0, Math.ceil((pauseLimit(a) - now) / 1000)) : 0;
   const v = a.sel.tag && AR.verbOf(a.sel.tag);
+  const quitRow = `<div class="row" style="width:100%;gap:10px;align-items:stretch"><button class="btn danger big quit" data-act="askQuit"><span>Rendirse</span><small>el árbol muere</small></button>${pauseSwitch(paused, used, pauseLeft)}</div>`;
   return `<section class="screen" style="align-items:center;gap:16px">
-  ${deepBanner(a, inGrace, el)}
+  ${paused ? pauseBanner() : deepBanner(a, inGrace, el)}
   <div class="row" style="flex-wrap:wrap;justify-content:center">
     <span class="pill">${esc(a.sel.tag || 'Sin etiqueta')}</span><span class="pill">${esc(a.sel.placeName)}</span><span class="pill">${esc(a.sel.hour)}</span><span class="pill" style="background:var(--s2);color:${a.pct >= 60 ? 'var(--ok)' : 'var(--ko)'};font-weight:600">Pronóstico ${a.pct}%</span>
   </div>
-  <svg width="280" height="280" viewBox="0 0 300 300" role="img" aria-label="Progreso de la sesión: ${Math.round(prog * 100)}%">
+  <svg width="280" height="280" viewBox="0 0 300 300" role="img" aria-label="${paused ? 'Sesión en pausa' : 'Progreso de la sesión: ' + Math.round(prog * 100) + '%'}">
     <circle cx="150" cy="150" r="140" fill="#16241C" stroke="#2B4235" stroke-width="8"/>
-    <circle cx="150" cy="150" r="140" fill="none" stroke="#7DDB8B" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(circ * prog).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 150 150)"/>
+    <circle cx="150" cy="150" r="140" fill="none" stroke="#7DDB8B" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(circ * prog).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 150 150)" opacity="${paused ? 0.35 : 1}"/>
     <defs><clipPath id="orb"><circle cx="150" cy="150" r="136"/></clipPath></defs><g clip-path="url(#orb)">
     <rect x="10" y="176" width="280" height="120" fill="#1E3026"/><path d="M10 176 H290" stroke="#3B5A48" stroke-width="2"/>
+    <g opacity="${paused ? 0.6 : 1}">
     <g opacity="${(0.25 + 0.75 * prog).toFixed(2)}"><path d="M150 176 C146 198 130 212 108 226 M150 176 C154 200 172 214 194 230 M150 176 V248 M140 202 C124 210 112 204 98 214 M160 202 C178 212 190 204 204 214" stroke="#5E7F6B" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>
-    <g transform="translate(150 176) scale(${(0.55 + 0.45 * prog).toFixed(3)}) translate(-150 -176)"><path d="M150 176 V120" stroke="#8A6A4A" stroke-width="6" stroke-linecap="round"/><path d="M150 136 C130 128 118 110 120 92 C138 96 150 112 150 136 Z" fill="#7DDB8B"/><path d="M150 124 C168 114 182 96 180 80 C160 84 150 100 150 124 Z" fill="#A6EBB0"/></g></g>
+    <g transform="translate(150 176) scale(${(0.55 + 0.45 * prog).toFixed(3)}) translate(-150 -176)"><path d="M150 176 V120" stroke="#8A6A4A" stroke-width="6" stroke-linecap="round"/><path d="M150 136 C130 128 118 110 120 92 C138 96 150 112 150 136 Z" fill="#7DDB8B"/><path d="M150 124 C168 114 182 96 180 80 C160 84 150 100 150 124 Z" fill="#A6EBB0"/></g></g></g>
+    ${paused ? `<circle cx="150" cy="150" r="124" fill="none" stroke="#F4BE4F" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(circ2 * pauseLeft / PAUSE).toFixed(1)} ${circ2.toFixed(1)}" transform="rotate(-90 150 150)"/>` : ''}
   </svg>
-  <div class="big-num" style="font-size:64px" aria-label="Tiempo restante">${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}</div>
-  <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5;max-width:300px">${!a.sel.tag ? 'Cada minuto confirma quién decides ser.' : v ? `Cada minuto confirma que eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : `Cada minuto confirma que decides ser: <span style="color:var(--ok);font-weight:600">${esc(a.sel.tag)}</span>.`}</div>
+  ${paused
+    ? `<div class="big-num" style="font-size:64px;color:var(--coin)" aria-label="Pausa: quedan ${mmss(pauseLeft)}">${mmss(pauseLeft)}</div>
+  <div class="col" style="align-items:center;gap:4px;text-align:center;max-width:310px"><span style="font-size:15px;color:var(--tx2);line-height:1.5">La sesión sigue en <b class="big-num" style="font-size:15px;color:var(--tx)">${mmss(left)}</b> cuando vuelvas.</span><span class="muted" style="font-size:13px">Al terminar la pausa se reanuda sola.</span></div>`
+    : `<div class="big-num" style="font-size:64px" aria-label="Tiempo restante">${mmss(left)}</div>
+  <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5;max-width:300px">${!a.sel.tag ? 'Cada minuto confirma quién decides ser.' : v ? `Cada minuto confirma que eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v)}</span>.` : `Cada minuto confirma que decides ser: <span style="color:var(--ok);font-weight:600">${esc(a.sel.tag)}</span>.`}</div>`}
   <div class="col" style="width:100%;gap:10px;margin-top:auto">
     ${inGrace ? `<button class="btn ghost big" data-act="cancelGrace">Cancelar sin penalización (${GRACE - el})</button>`
       : ui.confirmQuit ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;color:#F5D9CF">¿Seguro? Si te rindes, el árbol se seca.</div><div class="grid2"><button class="btn ghost" data-act="keepGoing">Seguir enfocado</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="confirmQuit">Rendirme</button></div></div>`
-      : `<button class="btn danger big" data-act="askQuit">Rendirse (el árbol muere)</button>`}
+      : quitRow}
   </div>
 </section>`;
 }
@@ -511,8 +542,9 @@ function plant() {
 function finish(ok, elapsedMs) {
   const a = read(K.active, null);
   if (!a) return;
-  const h = hist();
-  h.push({ at: Date.now(), from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs), deep: a.deep !== false });
+  const h = hist(), entry = { at: Date.now(), from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs), deep: a.deep !== false };
+  if (a.pauseUsed || a.pauseAt) entry.paused = true;
+  h.push(entry);
   write(K.hist, h);
   write(K.last, { state: ok ? 'E' : 'F', at: Date.now() });
   write(K.result, { idx: h.length - 1, run: a, ok, elapsed: elapsedMs, startTime: a.startTime, reason: null });
@@ -522,19 +554,26 @@ function finish(ok, elapsedMs) {
   go(ok ? 'win' : 'lose');
 }
 function evaluate() {
-  const a = read(K.active, null);
+  let a = read(K.active, null);
   if (!a) return false;
-  const now = Date.now(), end = a.startAt + a.sel.dur * 60000;
+  const now = Date.now();
+  // Durante la pausa se puede estar fuera de la app: no se seca ni avanza.
+  if (isPaused(a, now)) { write(K.active, { ...a, hiddenAt: null, seen: now }); return false; }
+  // La pausa terminó (sola o mientras estabas fuera): se cierra y la ausencia se cuenta desde su final.
+  if (a.pauseAt) a = endPause(a, now);
+  const dur = a.sel.dur * 60000, end = a.startAt + dur + (a.pausedMs || 0);
   let away = a.hiddenAt || (now - a.seen > 15000 ? a.seen : null);
+  if (away != null && a.pauseEnd) away = Math.max(away, a.pauseEnd);
   if (a.deep === false) away = null;
   if (away != null) {
-    if (away >= end) { finish(true, a.sel.dur * 60000); return true; }
+    if (away >= end) { write(K.active, a); finish(true, dur); return true; }
     if (now - away > AWAY * 1000) {
-      if (away - a.startAt < GRACE * 1000) { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); return true; }
-      finish(false, away - a.startAt); return true;
+      const runAway = away - a.startAt - (a.pausedMs || 0);
+      if (runAway < GRACE * 1000) { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); return true; }
+      write(K.active, a); finish(false, runAway); return true;
     }
   }
-  if (now >= end) { finish(true, a.sel.dur * 60000); return true; }
+  if (now >= end) { write(K.active, a); finish(true, dur); return true; }
   write(K.active, { ...a, hiddenAt: null, seen: now });
   return false;
 }
@@ -706,9 +745,17 @@ const A = {
     saveCfg({ deep });
     render();
   },
+  togglePause: () => {
+    const a = read(K.active, null), now = Date.now();
+    if (!a || runMs(a, now) < GRACE * 1000) return;
+    if (isPaused(a, now)) write(K.active, { ...endPause(a, now), hiddenAt: null, seen: now });
+    else if (!a.pauseUsed && !a.pauseAt) write(K.active, { ...a, pauseAt: now, hiddenAt: null, seen: now });
+    else return;
+    if (!evaluate()) render();
+  },
   askQuit: () => { ui.confirmQuit = true; render(); },
   keepGoing: () => { ui.confirmQuit = false; render(); },
-  confirmQuit: () => { const a = read(K.active, null); if (a) finish(false, Date.now() - a.startAt); },
+  confirmQuit: () => { const a = read(K.active, null); if (a) { const now = Date.now(); write(K.active, endPause(a, now)); finish(false, runMs(a, now)); } },
   pickReason: (x) => {
     const r = read(K.result, null); if (!r) return;
     write(K.result, { ...r, reason: x });
