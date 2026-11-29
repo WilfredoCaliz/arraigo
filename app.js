@@ -105,7 +105,7 @@ const AR = (() => {
 })();
 
 /* ───────── Almacenamiento local ───────── */
-const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', active: 'arraigo.active', result: 'arraigo.result', settings: 'arraigo.settings', places: 'arraigo.places', sync: 'arraigo.sync', syncSigs: 'arraigo.syncSigs' };
+const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', active: 'arraigo.active', result: 'arraigo.result', settings: 'arraigo.settings', places: 'arraigo.places', sync: 'arraigo.sync', syncSigs: 'arraigo.syncSigs', laws: 'arraigo.laws' };
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} if (k === K.hist) scheduleSync(); };
 
@@ -177,6 +177,10 @@ const I = {
   comeback: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/></svg>',
   pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   lock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  bookmark: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+  check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
+  cycle: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3"/><path d="M20 20v-4h-4"/></svg>',
+  root: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M12 12c-3 1-5 4-6 8"/><path d="M12 12c3 1 5 4 6 8"/><path d="M12 12v9"/></svg>',
   share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>'
 };
 /* Íconos de los sonidos de sesión (trazo, color del texto). */
@@ -274,6 +278,7 @@ function menuHtml() {
   return `<div class="menu" role="menu">
     <button data-act="go" data-arg="forest" role="menuitem">Bosque y estadísticas</button>
     <button data-act="go" data-arg="tags" role="menuitem">Editar etiquetas</button>
+    <button data-act="go" data-arg="journal" role="menuitem">Bitácora de leyes</button>
     <button data-act="importForest" role="menuitem">Importar historial de Forest (CSV)…</button>
     <button data-act="go" data-arg="sync" role="menuitem">Sincronizar con Google Drive: ${syncCfg() ? (syncCfg().lastError ? 'con error' : 'activa') : 'desactivada'}</button>
     <button data-act="toggleSeed" role="menuitem">Datos de ejemplo: ${settings.seed ? 'activados' : 'desactivados'}</button>
@@ -449,7 +454,7 @@ function screenWin() {
     <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${rows.map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ok);font-weight:600">→ ${c}</span>`).join('')}</div>
   </div>
   <div class="muted" style="text-align:center">${esc(sel.placeName)} · ${esc(d.r.startTime || '')} · ${esc(sel.sp || '')}${entry.paused ? ' · con pausa' : ''}</div>
-  <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" data-act="newSession">Plantar otro</button></div>
+  <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" data-act="go" data-arg="law">Continuar</button></div>
 </section>`;
 }
 function screenLose() {
@@ -478,6 +483,106 @@ function screenLose() {
     <div style="font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line)">${sg ? 'Próxima sesión: si cambias ' + sg.changes.map((x) => (x.k === 'dur' ? 'la duración a ' + x.label : 'el lugar a ' + esc(x.label))).join(' y ') + ', tu pronóstico sube a ' : 'Próxima sesión: con la misma configuración, tu pronóstico es '}<strong style="color:${pct(P) >= 60 ? 'var(--ok)' : 'var(--ko)'}">${pct(P)}%</strong>.</div>
   </div>
   <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" style="font-size:14px;padding:0 10px" data-act="retry">${!first ? 'Volver a intentar' : first.k === 'dur' ? 'Intentar ' + first.label : 'Intentar en ' + esc(first.label)}</button></div>
+</section>`;
+}
+
+/* ───────── La ley que te arraiga ─────────
+   Al terminar una sesión, Arraigo publica una ley de «El Código del Poder» según la etiqueta.
+   Cada etiqueta tiene cuatro leyes (LEYES.POOLS): primero las que no has visto y, agotadas, la que menos has visto.
+   Sesión abandonada → leyes de regreso. Sin etiqueta asociada → la ley del día del libro. */
+const lawStore = () => ({ seen: {}, journal: [], ...read(K.laws, {}) });
+const lawKey = (tag) => (tag ? AR.bare(tag).toLowerCase() : '');
+function lawPool(tag, ok) {
+  if (!ok) return { kind: 'regreso', key: '__regreso', pool: LEYES.REGRESO };
+  const k = lawKey(tag);
+  if (LEYES.POOLS[k]) return { kind: 'tag', key: k, pool: LEYES.POOLS[k] };
+  return { kind: 'dia', key: null, pool: [LEYES.ofDay(new Date()).n] };
+}
+function leastSeen(info) {
+  const seen = lawStore().seen[info.key] || {};
+  return info.pool.reduce((best, n) => ((seen[n] || 0) < (seen[best] || 0) ? n : best), info.pool[0]);
+}
+function markSeen(key, n) {
+  if (!key) return;
+  const st = lawStore(), row = { ...(st.seen[key] || {}) };
+  row[n] = (row[n] || 0) + 1;
+  write(K.laws, { ...st, seen: { ...st.seen, [key]: row } });
+}
+/* La ley de este resultado: se elige una sola vez y queda guardada con el resultado. */
+function resultLaw(d) {
+  const info = lawPool(d.sel.tag, d.r.ok);
+  if (d.r.law && info.pool.includes(d.r.law)) return { info, n: d.r.law };
+  const n = info.kind === 'dia' ? info.pool[0] : leastSeen(info);
+  markSeen(info.key, n);
+  write(K.result, { ...d.r, law: n });
+  d.r.law = n;
+  return { info, n };
+}
+const sessionId = (d) => { const h = hist()[d.r.idx]; return h ? h.at : d.r.idx; };
+function screenLaw() {
+  const d = resultData();
+  if (!d) return screenC1();
+  const { r, sel } = d, { info, n } = resultLaw(d), law = LEYES.byN(n);
+  const ok = !!r.ok, tag = sel.tag, name = tag ? AR.bare(tag) || tag : 'Sin etiqueta', v = tag && AR.verbOf(tag);
+  const accent = ok ? 'var(--ok)' : '#F2C94C', side = ui.lawSide === 'ng' ? 'ng' : 'vp';
+  const min = Math.floor((r.elapsed || 0) / 60000);
+  const saved = lawStore().journal.find((j) => j.session === sessionId(d) && j.n === n);
+  const idx = info.pool.indexOf(n), seen = lawStore().seen[info.key] || {};
+  let heading, lead, why;
+  if (!ok) {
+    heading = !tag ? 'Sigues decidiendo quién eres' : v ? 'Sigues siendo alguien que ' + esc(v) : 'Sigues decidiendo ser: ' + esc(tag);
+    lead = 'Un abandono no borra quién eres. Es información, y esta ley es para volver.';
+    why = 'Ley de regreso ' + (idx + 1) + ' de ' + info.pool.length;
+  } else if (info.kind === 'tag') {
+    heading = 'La ley de alguien que ' + esc(v || name);
+    lead = 'Acabas de votar por esa identidad. Esto es lo que haría hoy.';
+    why = 'Ley ' + (idx + 1) + ' de ' + info.pool.length + ' de «' + esc(name) + '»';
+  } else {
+    heading = 'Tu ley de hoy';
+    lead = tag ? '«' + esc(tag) + '» aún no tiene leyes asignadas, así que Arraigo publica la ley de hoy en el libro.' : 'La sesión no tiene etiqueta asociada, así que Arraigo publica la ley de hoy en el libro.';
+    why = 'Ley del día · ' + LEYES.dateOf(law);
+  }
+  const dots = info.pool.length > 1 ? `<div class="row" style="gap:5px" aria-hidden="true">${info.pool.map((x, i) => `<span class="lawdot" style="${i === idx ? 'background:' + accent + ';border-color:' + accent : seen[x] ? 'background:var(--line2)' : ''}"></span>`).join('')}</div>` : '';
+  const segBtn = (k, label) => `<button class="seg ${side === k ? 'on' : ''}" style="${side === k ? 'background:' + accent : ''}" data-act="lawSide" data-arg="${k}" aria-pressed="${side === k}">${label}</button>`;
+  return `<section class="screen" style="gap:14px">
+  <div class="col" style="gap:6px">
+    <div class="row" style="gap:8px;color:${accent}">${I.root}<span class="eyebrow" style="color:${accent}">${ok ? 'Sesión completada' : 'Sesión abandonada'} · ${esc(name)} · ${ok ? sel.dur + ' min' : (min < 1 ? 'menos de 1' : min) + ' de ' + sel.dur + ' min'}</span></div>
+    <h1 class="h1">${heading}</h1>
+    <div style="font-size:14px;color:var(--tx2);line-height:1.45">${lead}</div>
+  </div>
+  <article class="card" style="padding:18px;gap:12px" aria-label="Ley ${law.n}: ${esc(law.t)}">
+    <div class="row" style="flex-wrap:wrap"><span class="pill" style="padding:4px 10px;background:transparent;border:1px solid ${accent};color:${accent};font-size:12px;font-weight:600">Ley ${law.n}</span><span class="muted">${esc(LEYES.dateOf(law))} · ${esc(LEYES.cycleOf(law))}</span></div>
+    <h2 class="h2" style="font-size:21px;line-height:1.2">${esc(law.t)}</h2>
+    <p style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:500;line-height:1.3;color:${accent}">${esc(law.q)}</p>
+    <p style="margin:0;font-size:14px;color:var(--tx2);line-height:1.5">${esc(law.b)}</p>
+    <div style="height:1px;background:var(--line)"></div>
+    <div class="segs" role="group" aria-label="Aplicar la ley en">${segBtn('vp', 'Vida personal')}${segBtn('ng', 'Negocios')}</div>
+    <p style="margin:0;font-size:14px;line-height:1.5" aria-live="polite">${esc(side === 'vp' ? law.vp : law.ng)}</p>
+    <div class="muted">Fuente: ${esc(law.src)}</div>
+  </article>
+  <div class="row" style="justify-content:space-between;gap:10px">
+    <div class="row" style="gap:8px;min-width:0">${dots}<span class="muted">${why}</span></div>
+    ${info.pool.length > 1 ? `<button class="btn link" style="gap:6px;padding:0 6px;color:var(--tx2);font-weight:600" data-act="otherLaw" aria-label="Mostrar otra ley de este grupo">${I.cycle}Otra ley</button>` : ''}
+  </div>
+  <div class="col cta" style="gap:10px">
+    ${saved
+      ? `<button class="btn big ghost" style="gap:8px;border-color:${accent};color:${accent};background:var(--s2);font-weight:600" data-act="saveLaw" aria-pressed="true">${I.check}En tu bitácora · ${saved.side === 'ng' ? 'negocios' : 'vida personal'}</button>`
+      : `<button class="btn big ghost" style="gap:8px;font-weight:600" data-act="saveLaw" aria-pressed="false">${I.bookmark}Guardar en mi bitácora</button>`}
+    <div class="grid2"><button class="btn ghost big" data-act="go" data-arg="forest">Ver mi bosque</button><button class="btn big" style="background:${accent}" data-act="newSession">${ok ? 'Plantar otro' : 'Plantar de nuevo'}</button></div>
+  </div>
+</section>`;
+}
+function screenJournal() {
+  const list = [...lawStore().journal].sort((a, b) => b.at - a.at);
+  return `<section class="screen">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Bitácora de leyes</h1></div>
+  <div class="muted" style="font-size:13px">Las leyes que guardaste al terminar tus sesiones, con la acción que elegiste.</div>
+  ${list.length ? list.map((j) => { const law = LEYES.byN(j.n); return `<div class="card" style="gap:8px">
+    <div class="row" style="justify-content:space-between;gap:8px"><span class="muted">${esc(new Date(j.at).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }))} · ${esc(j.tag || 'Sin etiqueta')}</span><button class="btn link" style="min-height:36px;padding:0 4px" data-act="dropLaw" data-arg="${j.at}" aria-label="Quitar la ley ${law.n} de la bitácora">Quitar</button></div>
+    <div style="font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:600;line-height:1.25">Ley ${law.n} · ${esc(law.t)}</div>
+    <div style="font-size:14px;color:var(--ok);line-height:1.4">${esc(law.q)}</div>
+    <div style="font-size:14px;line-height:1.5"><span class="label">${j.side === 'ng' ? 'Negocios' : 'Vida personal'}:</span> ${esc(j.side === 'ng' ? law.ng : law.vp)}</div>
+  </div>`; }).join('') : '<div class="muted">Aún no has guardado leyes. Al terminar una sesión, toca «Guardar en mi bitácora».</div>'}
 </section>`;
 }
 
@@ -740,7 +845,7 @@ function screenSound() {
 </section>`;
 }
 
-const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound };
+const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal };
 const app = document.getElementById('app');
 function render() {
   const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
@@ -756,6 +861,7 @@ function render() {
 }
 function go(screen) {
   if (ui.screen === 'tags' && screen !== 'tags') ui.notice = '';
+  if (screen === 'law' && ui.screen !== 'law') ui.lawSide = 'vp';
   Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', sndPreview: false });
   if (screen === 'c1' || screen === 'c2') locate(false);
   render();
@@ -1007,7 +1113,7 @@ const A = {
       const after = hist().slice(0, d.r.idx + 1), sg = AR.suggest(d.sel, 'F', after, placeNames());
       if (sg) { const patch = {}; sg.changes.forEach((x) => { if (x.k === 'dur') patch.dur = x.v; else { patch.place = x.v; patch.placeAuto = false; } }); saveCfg(patch); }
     }
-    go('c1');
+    go(d ? 'law' : 'c1');
   },
   newSession: () => go('c1'),
   syncNow: () => syncNow(true),
@@ -1047,6 +1153,32 @@ const A = {
   editDecl: () => { ui.editingDecl = true; ui.declDraft = settings.declaration || ''; render(); },
   cancelDecl: () => { ui.editingDecl = false; ui.declDraft = ''; render(); },
   saveDecl: () => { saveSettings({ declaration: (ui.declDraft || '').trim().slice(0, 280) }); ui.editingDecl = false; ui.declDraft = ''; render(); },
+  lawSide: (k) => {
+    ui.lawSide = k === 'ng' ? 'ng' : 'vp';
+    const d = resultData();
+    if (d && d.r.law) { const st = lawStore(), id = sessionId(d); write(K.laws, { ...st, journal: st.journal.map((j) => (j.session === id && j.n === d.r.law ? { ...j, side: ui.lawSide } : j)) }); }
+    render();
+  },
+  otherLaw: () => {
+    const d = resultData();
+    if (!d) return;
+    const { info, n } = resultLaw(d);
+    if (info.pool.length < 2) return;
+    const next = info.pool[(info.pool.indexOf(n) + 1) % info.pool.length];
+    markSeen(info.key, next);
+    write(K.result, { ...d.r, law: next });
+    render();
+  },
+  saveLaw: () => {
+    const d = resultData();
+    if (!d || !d.r.law) return;
+    const st = lawStore(), id = sessionId(d), n = d.r.law;
+    const has = st.journal.some((j) => j.session === id && j.n === n);
+    const journal = has ? st.journal.filter((j) => !(j.session === id && j.n === n)) : [...st.journal, { at: Date.now(), session: id, n, tag: d.sel.tag || null, side: ui.lawSide === 'ng' ? 'ng' : 'vp' }];
+    write(K.laws, { ...st, journal });
+    render();
+  },
+  dropLaw: (at) => { const st = lawStore(); write(K.laws, { ...st, journal: st.journal.filter((j) => String(j.at) !== String(at)) }); render(); },
   per: (p) => { ui.per = p; render(); },
   par: (p) => { ui.par = p; ui.val = null; render(); },
   val: (v) => { ui.val = v; render(); },

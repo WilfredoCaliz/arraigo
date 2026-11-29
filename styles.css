@@ -117,3 +117,7 @@ textarea.input{flex:none;width:100%;box-sizing:border-box;height:auto;min-height
 .sndbar{width:100%;gap:8px;padding:8px 8px 8px 14px;border-radius:16px;background:var(--s1);border:1px solid var(--line)}
 .sndbar .iconbtn{border:none;background:var(--ok);color:var(--bg)}
 .sndbar .iconbtn:disabled{background:var(--line);color:var(--mut);cursor:default}
+.segs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px;border-radius:999px;background:var(--bg)}
+.seg{min-height:40px;border-radius:999px;border:none;background:transparent;color:var(--tx2);font-size:14px;font-weight:600}
+.seg.on{color:var(--bg)}
+.lawdot{display:block;width:8px;height:8px;border-radius:50%;border:1px solid var(--line2)}

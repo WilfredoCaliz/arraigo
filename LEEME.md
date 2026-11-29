@@ -23,6 +23,7 @@ Después de la primera apertura, la interfaz queda guardada en el teléfono y ab
 - **Sonidos de sesión:** tono de fondo y sonidos de la naturaleza sintetizados en el teléfono, que acompañan la sesión (ver abajo).
 - **Resultados:** cada sesión actualiza tu historial, tus votos y tu matriz de transiciones.
 - **Bosque y estadísticas:** día, mes y año; **Tus votos** por identidad (Arraigo, Forest y sin voto), tu mayoría, votos de regreso, lo que notaste al terminar y tu declaración («Soy una persona que…»); grafo E/F/R por parámetro y matriz global.
+- **La ley que te arraiga:** al terminar una sesión, «Continuar» abre una ley de *El Código del Poder* que refuerza la identidad de la etiqueta («La ley de alguien que estudia»), con su frase, la ley, una acción para tu vida personal o tus negocios y la fuente. Cada etiqueta tiene cuatro leyes (Estudiando, Aprendiendo, Leyendo, Negociando, Entrenando, Construyendo, Reflexionando, Contemplando y Descansando; la etiqueta se reconoce aunque lleve emojis de Forest): primero salen las que no has visto y, cuando ya viste las cuatro, la que menos veces has visto. «Otra ley» pasa a la siguiente del grupo. Si abandonas, sale una ley de regreso (27, 334 o 36). Una sesión sin etiqueta, o con una etiqueta que aún no tiene leyes asignadas, muestra la ley del día del libro. «Guardar en mi bitácora» la guarda con la acción elegida; la ves en Menú → «Bitácora de leyes». Las 365 leyes están en `leyes.js` y funcionan sin internet; los grupos por etiqueta se editan en `LEYES.POOLS`.
 
 ## Sonidos de sesión
 
@@ -71,4 +72,4 @@ Cambia `VERSION` en `sw.js` (por ejemplo `arraigo-v2`) cada vez que publiques ca
 
 ## Archivos
 
-`index.html`, `styles.css`, `app.js` (interfaz y modelo), `sonido.js` (motor de sonidos de sesión), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `receptor/Receptor.gs` (receptor de sincronización para Google Apps Script), `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
+`index.html`, `styles.css`, `app.js` (interfaz y modelo), `leyes.js` (las 365 leyes y sus grupos por etiqueta), `sonido.js` (motor de sonidos de sesión), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `receptor/Receptor.gs` (receptor de sincronización para Google Apps Script), `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
