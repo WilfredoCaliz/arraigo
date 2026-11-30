@@ -12,6 +12,8 @@ body{min-height:100dvh}
 button,a,input{font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button{cursor:pointer;color:inherit}
 a{color:var(--ok)}
+/* Inter solo trae 400, 500 y 600: sin esto, iOS fabrica una negrita 700 borrosa. */
+b,strong{font-weight:600}
 .screen{max-width:480px;margin:0 auto;min-height:100dvh;padding:calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-direction:column;gap:12px}
 .row{display:flex;align-items:center;gap:8px}
 .col{display:flex;flex-direction:column}
@@ -62,7 +64,7 @@ a{color:var(--ok)}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .tile{padding:10px 8px;border-radius:12px;background:var(--s1);text-align:center}
 .tile b{display:block;font-family:"Space Grotesk";font-size:20px}
-.tile span{font-size:11px;color:var(--mut)}
+.tile span{font-size:12px;color:var(--mut)}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px;border-radius:14px;background:var(--s1)}
 .tab{height:44px;border-radius:10px;border:none;background:transparent;color:var(--mut);font-size:14px}
 .tab.on{background:var(--line);color:var(--tx);font-weight:600}
@@ -117,3 +119,9 @@ textarea.input{flex:none;width:100%;box-sizing:border-box;height:auto;min-height
 .sndbar{width:100%;gap:8px;padding:8px 8px 8px 14px;border-radius:16px;background:var(--s1);border:1px solid var(--line)}
 .sndbar .iconbtn{border:none;background:var(--ok);color:var(--bg)}
 .sndbar .iconbtn:disabled{background:var(--line);color:var(--mut);cursor:default}
+.segs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px;border-radius:999px;background:var(--bg)}
+.seg{min-height:40px;border-radius:999px;border:none;background:transparent;color:var(--tx2);font-size:14px;font-weight:600}
+.seg.on{color:var(--bg)}
+.lawdot{display:block;width:8px;height:8px;border-radius:50%;border:1px solid var(--line2)}
+.storefail{position:sticky;top:0;z-index:20;display:flex;gap:10px;align-items:center;margin:0 auto;max-width:480px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px 20px;background:#3A2418;color:#F5D9CF;font-size:13px;line-height:1.45;border-bottom:1px solid #6B4A3C}
+.storefail .iconbtn{border:none;background:transparent;color:#F5D9CF}

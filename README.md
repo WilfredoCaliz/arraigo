@@ -14,19 +14,20 @@ Después de la primera apertura, la interfaz queda guardada en el teléfono y ab
 
 ## Qué hace
 
-- **Configurar sesión (1 y 2):** etiqueta, duración (10–120 min), especie, lugar por GPS real (radio de 150 m) y hora de inicio automática.
+- **Configurar sesión (1 y 2):** etiqueta, duración (10–120 min), especie, lugar por GPS real (radio de 150 m; si el GPS tiene un margen mayor, la app avisa «ubicación imprecisa» y no asigna lugar) y hora de inicio automática. Franjas: Madrugada 0:00–4:59, Mañana 5:00–11:59, Tarde 12:00–17:59 y Noche 18:00–23:59.
 - **Pronóstico de Markov:** estados E (éxito), F (abandono) y R (más de 24 h sin sesiones), con el historial por etiqueta, duración, lugar y hora. Lugar y hora pesan 0,7 porque están relacionados.
-- **Sugerencias:** solo cambian la duración o el lugar, nunca la etiqueta: quien decides ser no se negocia.
-- **Plantar:** temporizador basado en la hora real, que sigue contando aunque cierres la app. Tienes 10 s para cancelar sin penalización. Con **Deep Focus** activo (interruptor arriba de la pantalla, solo se puede cambiar en los primeros 10 s y la app recuerda tu última elección), si sales de Arraigo más de 10 s el árbol se seca; con Deep Focus desactivado puedes usar otras apps sin perderlo (iOS no permite distinguir entre cambiar de app y bloquear la pantalla; la app intenta mantener la pantalla encendida durante la sesión). **Pausa de 5 min** (interruptor a la derecha de «Rendirse», una por sesión): detiene el reloj y te deja salir de la app sin secar el árbol; al terminar la sesión sigue sola y, si no has vuelto, cuentan de nuevo los 10 s. También puedes quitarla antes, pero se gasta igual. El tiempo en pausa no cuenta como enfoque y la sesión queda marcada en el historial (`paused: true`).
+- **Sugerencias:** solo cambian la duración o el lugar, nunca la etiqueta: quien decides ser no se negocia. Un cambio de duración se aplica con botón. Un cambio de lugar tiene botón solo si el GPS confirma que estás en ese lugar (y entonces el lugar vuelve a automático); si no, aparece como dato («En Biblioteca tu pronóstico sería 75 %») y el botón aplica solo la duración, con su propio porcentaje. Seguir una sugerencia nunca copia coordenadas a otro lugar.
+- **Plantar:** temporizador basado en la hora real, que sigue contando aunque cierres la app. Tienes 10 s para cancelar sin penalización. Con **Enfoque profundo** activo (interruptor arriba de la pantalla, solo se puede cambiar en los primeros 10 s y la app recuerda tu última elección), si sales de Arraigo más de 10 s el árbol se seca; con Enfoque profundo desactivado puedes usar otras apps sin perderlo (iOS no permite distinguir entre cambiar de app y bloquear la pantalla; la app mantiene la pantalla encendida durante la sesión, lo que en apps de pantalla de inicio exige iOS 18.4 o posterior, y avisa si no lo consigue). **Pausa de 5 min** (interruptor a la derecha de «Rendirme», una por sesión): detiene el reloj y te deja salir de la app sin secar el árbol; al terminar, la sesión sigue sola y, si no has vuelto, cuentan de nuevo los 10 s (la app lo avisa durante la pausa). También puedes quitarla antes, pero se gasta igual. El tiempo en pausa no cuenta como enfoque y la sesión queda marcada en el historial (`paused: true`).
 - **Votos de identidad (sin monedas):** cada sesión completada es un voto por quien eliges ser según su etiqueta («un voto más por alguien que estudia») y vale uno, dure lo que dure. Las sesiones importadas de Forest también cuentan. Abandonar no resta: la pantalla lo trata como información y muestra tu tasa real de regreso. Completar justo después de un abandono es un **voto de regreso**. No hay saldo, rachas ni tienda; el encabezado muestra tus votos de hoy. Los datos de ejemplo no cuentan como votos.
 - **Chequeo corporal:** al terminar puedes anotar qué notas en el cuerpo (Calma, Claridad, Ligereza, Energía, Nada especial) o crear tu propio registro con «+ Crear registro». Es opcional y se guarda con la sesión (`feel`).
 - **Sonidos de sesión:** tono de fondo y sonidos de la naturaleza sintetizados en el teléfono, que acompañan la sesión (ver abajo).
 - **Resultados:** cada sesión actualiza tu historial, tus votos y tu matriz de transiciones.
 - **Bosque y estadísticas:** día, mes y año; **Tus votos** por identidad (Arraigo, Forest y sin voto), tu mayoría, votos de regreso, lo que notaste al terminar y tu declaración («Soy una persona que…»); grafo E/F/R por parámetro y matriz global.
+- **La ley que te arraiga:** al terminar una sesión, «Continuar» abre una ley de *El Código del Poder* que refuerza la identidad de la etiqueta («La ley de alguien que estudia»), con su frase, la ley, una acción para tu vida personal o tus negocios y la fuente. Cada etiqueta tiene cuatro leyes (Estudiando, Aprendiendo, Leyendo, Negociando, Entrenando, Construyendo, Reflexionando, Contemplando y Descansando; la etiqueta se reconoce aunque lleve emojis de Forest): primero salen las que no has visto y, cuando ya viste las cuatro, la que menos veces has visto. «Otra ley» pasa a la siguiente del grupo. Si abandonas, sale una ley de regreso (27, 334 o 36). Una sesión sin etiqueta, o con una etiqueta que aún no tiene leyes asignadas, muestra la ley del día del libro. «Guardar en mi bitácora» la guarda con la acción elegida; la ves en Menú → «Bitácora de leyes». Las 365 leyes están en `leyes.js` y funcionan sin internet; los grupos por etiqueta se editan en `LEYES.POOLS`.
 
 ## Sonidos de sesión
 
-En el paso 2, toca **Sonido de la sesión** para elegir qué acompaña tu sesión. Durante la sesión, la barra de sonido (encima de «Rendirse») muestra lo que suena, lo pausa o lo reanuda sin detener el reloj, y con **Ajustar** abre la misma pantalla: los cambios suenan al instante.
+En el paso 2, toca **Sonido de la sesión** para elegir qué acompaña tu sesión. Durante la sesión, la barra de sonido (encima de «Rendirme») muestra lo que suena, lo pausa o lo reanuda sin detener el reloj, y con **Ajustar** abre la misma pantalla: los cambios suenan al instante.
 
 - **Sonar durante la sesión:** interruptor general. Encendido, el sonido empieza al plantar y se desvanece al terminar, al rendirte o al cancelar. Apagado, la sesión transcurre en silencio.
 - **Tono de fondo:** uno a la vez o ninguno, entre 174, 396, 417, 528, 639, 741 y 852 Hz. Es una opción estética: no hay evidencia científica sólida de que cada frecuencia tenga efectos propios, así que la app no les atribuye beneficios.
@@ -52,7 +53,21 @@ Menú → «Importar historial de Forest (CSV)…» y elige el archivo exportado
 
 ## Editar etiquetas
 
-Menú → «Editar etiquetas». Toca «Editar» junto a la etiqueta, escribe el nombre correcto y guarda: el cambio se aplica a todas tus sesiones, así la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, la app te avisa cuántas sesiones se van a sumar y te pide confirmar la fusión.
+Menú → «Editar etiquetas». Toca «Editar» junto a la etiqueta, escribe el nombre correcto y guarda: el cambio se aplica a todas tus sesiones; así, la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, la app te avisa cuántas sesiones se van a sumar y te pide confirmar la fusión.
+
+**Se lee como:** la app convierte la etiqueta en identidad («Pensando» → «alguien que piensa», «Leyendo la Biblia» → «alguien que lee la Biblia»), con los verbos irregulares y las tildes resueltos. Si una etiqueta no es un gerundio o quieres otra frase, escríbela en «Se lee como: alguien que…»; vacío vuelve a la regla.
+
+## Lugares
+
+Menú → «Lugares». Renombra un lugar (el cambio llega a todas sus sesiones), bórralo de la lista (sus sesiones se conservan con ese nombre), **fija aquí** su ubicación con el GPS actual o **quita su ubicación** para que deje de reconocerse solo. Si dos lugares guardados quedan a menos de 150 m, la app lo advierte.
+
+## ¿Acierta el pronóstico?
+
+En «Bosque y estadísticas», la tarjeta **¿Acierta el pronóstico?** pronostica cada sesión de tu historial usando solo las anteriores (sin datos de ejemplo) y muestra el error medio (puntuación de Brier: más bajo es mejor) frente a un pronóstico que solo mira el estado de partida, y una tabla «cuando dijo… ¿cuántas veces pasó?». **Ajustar los pesos con mi historial** prueba combinaciones de pesos con el 70 % más antiguo y las juzga en el 30 % más reciente; solo propone usarlas si mejoran ahí. Siempre puedes volver a los pesos originales.
+
+## Copia de seguridad
+
+Menú → «Exportar copia de seguridad» guarda un archivo JSON con tu historial, ajustes, lugares, etiquetas y bitácora (no incluye la URL del receptor, que lleva tu clave). Menú → «Restaurar una copia…» lo carga en otro teléfono o tras borrar datos; antes de reemplazar, la app te muestra cuántas sesiones trae y te pide confirmar. Si el teléfono no deja guardar (almacenamiento lleno), la app lo avisa en pantalla.
 
 ## Sincronizar con Google Drive
 
@@ -63,7 +78,11 @@ Menú → «Sincronizar con Google Drive». Pega la URL del receptor (Apps Scrip
 - Todo se guarda en el teléfono (almacenamiento local de Safari). Si activas la sincronización, también se copia a tu propia hoja de Google; no hay otro servidor ni cuentas.
 - Trae **datos de ejemplo** activados para que el pronóstico tenga sentido desde el primer día. Desactívalos en Menú → «Datos de ejemplo» para usar solo tu historial real.
 - Menú → «Borrar mi historial» reinicia tus sesiones.
-- Si borras los datos de Safari o desinstalas la app, el historial se pierde.
+- Si borras los datos de Safari o desinstalas la app, el historial se pierde: exporta una copia de seguridad de vez en cuando. Safari y el ícono de la pantalla de inicio guardan sus datos por separado.
+
+## Pruebas
+
+`pruebas/` comprueba la app en un navegador simulado: `cd pruebas && npm install && npm test`. No forma parte de lo que instala el teléfono.
 
 ## Actualizar la app
 
@@ -71,4 +90,4 @@ Cambia `VERSION` en `sw.js` (por ejemplo `arraigo-v2`) cada vez que publiques ca
 
 ## Archivos
 
-`index.html`, `styles.css`, `app.js` (interfaz y modelo), `sonido.js` (motor de sonidos de sesión), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `receptor/Receptor.gs` (receptor de sincronización para Google Apps Script), `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
+`index.html`, `styles.css`, `app.js` (interfaz y modelo), `leyes.js` (las 365 leyes y sus grupos por etiqueta), `sonido.js` (motor de sonidos de sesión), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `receptor/Receptor.gs` (receptor de sincronización para Google Apps Script), `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
