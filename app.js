@@ -232,6 +232,7 @@ function menuHtml() {
     <button data-act="go" data-arg="tags" role="menuitem">Editar etiquetas</button>
     <button data-act="go" data-arg="places" role="menuitem">Lugares</button>
     <button data-act="go" data-arg="journal" role="menuitem">Bitácora de leyes</button>
+    <button data-act="go" data-arg="remind" role="menuitem">Recordatorios en el Calendario</button>
     <button data-act="importForest" role="menuitem">Importar historial de Forest (CSV)…</button>
     <button data-act="go" data-arg="sync" role="menuitem">Sincronizar con Google Drive: ${syncCfg() ? (syncCfg().lastError ? 'con error' : 'activa') : 'desactivada'}</button>
     <button data-act="exportBackup" role="menuitem">Exportar copia de seguridad</button>
@@ -1138,7 +1139,127 @@ function watchPlace() {
   }, () => {}, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
 }
 
-const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
+/* ───────── Recordatorios en el Calendario (.ics) ─────────
+   Arraigo propone un recordatorio semanal por etiqueta a partir de tu historial (la franja con más éxito, la hora
+   en que sueles empezar en ella, tus días y tu duración habitual), tú lo ajustas y descargas un archivo .ics. El
+   Calendario del iPhone guarda los eventos y su alarma: avisa aunque Arraigo esté cerrada y sin internet. No usa
+   notificaciones del navegador ni pide permisos. */
+const REM_DAYS = [['MO', 'L', 'lunes'], ['TU', 'M', 'martes'], ['WE', 'X', 'miércoles'], ['TH', 'J', 'jueves'], ['FR', 'V', 'viernes'], ['SA', 'S', 'sábado'], ['SU', 'D', 'domingo']];
+const REM_DURS = [10, 15, 20, 25, 30, 45, 60, 75, 90, 120];
+const REM_ALARMS = [[-1, 'Sin alarma'], [0, 'A la hora'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes']];
+const BAND_TIME = { Madrugada: '04:30', 'Mañana': '07:00', Tarde: '15:00', Noche: '19:00' };
+const weekIdx = (d) => (d.getDay() + 6) % 7;
+const minToHm = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+function remindProposal() {
+  const all = hist().filter((x) => x.sel && x.sel.tag), recent = all.filter((x) => x.at > Date.now() - 180 * 864e5);
+  const h = recent.length >= 20 ? recent : all, by = {};
+  h.forEach((x) => { (by[x.sel.tag] = by[x.sel.tag] || []).push(x); });
+  const okN = (t) => by[t].filter((x) => x.ok).length;
+  const tags = Object.keys(by).filter((t) => okN(t) > 0).sort((a, b) => okN(b) - okN(a)).slice(0, 6);
+  if (!tags.length) return [{ tag: cfg.tag || allTags()[0] || 'Estudiando', on: true, days: [0, 1, 2, 3, 4], time: '07:00', dur: cfg.dur || 25, why: 'Aún no hay historial: propuesta inicial' }];
+  return tags.map((tag, i) => {
+    const xs = by[tag], ok = xs.filter((x) => x.ok), bands = {};
+    xs.forEach((x) => { const r = (bands[band(new Date(startOf(x)))] = bands[band(new Date(startOf(x)))] || [0, 0]); r[0] += x.ok ? 1 : 0; r[1] += 1; });
+    const ent = Object.entries(bands), pool = ent.some(([, r]) => r[1] >= 3) ? ent.filter(([, r]) => r[1] >= 3) : ent;
+    const sm = (r) => (r[0] + 1) / (r[1] + 2);
+    const [best, br] = pool.sort((a, b) => sm(b[1]) - sm(a[1]) || b[1][1] - a[1][1])[0];
+    const mins = ok.filter((x) => band(new Date(startOf(x))) === best).map((x) => { const d = new Date(startOf(x)); return d.getHours() * 60 + d.getMinutes(); });
+    const m = median(mins), time = m == null ? BAND_TIME[best] : minToHm(Math.floor(m / 15) * 15);
+    const cnt = Array(7).fill(0);
+    ok.forEach((x) => { cnt[weekIdx(new Date(startOf(x)))] += 1; });
+    const thr = Math.max(1, Math.ceil(ok.length * 0.08));
+    const days = cnt.map((c, d) => (c >= thr ? d : -1)).filter((d) => d >= 0);
+    const dm = median(ok.map((x) => x.sel.dur).filter(Boolean)), dur = dm ? REM_DURS.reduce((a, b) => (Math.abs(b - dm) < Math.abs(a - dm) ? b : a)) : cfg.dur || 25;
+    return { tag, on: i < 3, days: days.length ? days : [0, 1, 2, 3, 4], time, dur, why: `Mejor franja: ${best} · ${pc(Math.round((100 * br[0]) / br[1]))} de éxito en ${br[1].toLocaleString('es-CO')} ${br[1] === 1 ? 'sesión' : 'sesiones'}` };
+  });
+}
+const remList = () => (Array.isArray(cfg.reminders) && cfg.reminders.length ? cfg.reminders : remindProposal());
+const remAlarm = () => (cfg.remAlarm == null ? 10 : cfg.remAlarm);
+function remEdit(fn) { const l = remList().map((r) => ({ ...r, days: [...r.days] })); fn(l); ui.remMsg = ''; saveCfg({ reminders: l }); render(); }
+const icsEsc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+// Las líneas de un .ics no pasan de 75 bytes (UTF-8); las más largas siguen en la línea siguiente tras un espacio.
+const u8len = (ch) => { const c = ch.codePointAt(0); return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; };
+function icsFold(line) {
+  if ([...line].reduce((a, ch) => a + u8len(ch), 0) <= 75) return line;
+  const out = [];
+  let cur = '', n = 0, lim = 75;
+  for (const ch of line) { const b = u8len(ch); if (n + b > lim) { out.push(cur); cur = ch; n = b; lim = 74; } else { cur += ch; n += b; } }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+function buildIcs(list, alarm, now = new Date()) {
+  const p2 = (n) => String(n).padStart(2, '0');
+  const loc = (d) => d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + 'T' + p2(d.getHours()) + p2(d.getMinutes()) + '00';
+  const utc = (d) => d.getUTCFullYear() + p2(d.getUTCMonth() + 1) + p2(d.getUTCDate()) + 'T' + p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + p2(d.getUTCSeconds()) + 'Z';
+  const slug = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sesion';
+  const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Arraigo//Recordatorios//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Arraigo'];
+  list.filter((r) => r.on && r.days.length).forEach((r) => {
+    const [hh, mm] = r.time.split(':').map(Number);
+    let first = null;
+    for (let k = 0; k <= 7 && !first; k++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k, hh, mm); if (r.days.includes(weekIdx(d)) && d > now) first = d; }
+    const v = AR.verbOf(r.tag), who = v ? 'alguien que ' + v : r.tag;
+    out.push('BEGIN:VEVENT', 'UID:arraigo-' + slug(r.tag) + '@arraigo.app', 'DTSTAMP:' + utc(now), 'DTSTART:' + loc(first), 'DURATION:PT' + r.dur + 'M',
+      'RRULE:FREQ=WEEKLY;BYDAY=' + [...r.days].sort((a, b) => a - b).map((d) => REM_DAYS[d][0]).join(','),
+      'SUMMARY:' + icsEsc('Arraigo · ' + who), 'DESCRIPTION:' + icsEsc(`Sesión de ${r.tag}, ${r.dur} min. Tú decides quién eres: abre Arraigo y planta tu árbol.`),
+      'URL:' + location.origin + location.pathname);
+    if (alarm >= 0) out.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('Arraigo · ' + r.tag), 'TRIGGER:' + (alarm ? '-PT' + alarm + 'M' : 'PT0M'), 'END:VALARM');
+    out.push('END:VEVENT');
+  });
+  out.push('END:VCALENDAR');
+  return out.map(icsFold).join('\r\n') + '\r\n';
+}
+function remFile() {
+  const n = remList().filter((r) => r.on && r.days.length).length;
+  if (!n) { ui.remMsg = 'Activa al menos un recordatorio con un día de la semana.'; render(); return null; }
+  return { n, file: new File([buildIcs(remList(), remAlarm())], 'arraigo-recordatorios.ics', { type: 'text/calendar' }) };
+}
+const remDoneMsg = (n) => `Listo: ${n} ${n === 1 ? 'recordatorio semanal' : 'recordatorios semanales'}. Abre el archivo y toca «Agregar todo»; si descargas otra versión, borra antes los eventos «Arraigo» del Calendario para no duplicarlos.`;
+function downloadIcs() {
+  const r = remFile();
+  if (!r) return;
+  const url = URL.createObjectURL(r.file), a = document.createElement('a');
+  a.href = url; a.download = r.file.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  ui.remMsg = remDoneMsg(r.n); render();
+}
+async function shareIcs() {
+  const r = remFile();
+  if (!r) return;
+  try { await navigator.share({ files: [r.file], title: 'Recordatorios de Arraigo' }); ui.remMsg = remDoneMsg(r.n); }
+  catch (e) { if (e && e.name === 'AbortError') return; ui.remMsg = 'No pude abrir Compartir. Usa «Descargar para el Calendario».'; }
+  render();
+}
+function screenRemind() {
+  const list = remList(), custom = Array.isArray(cfg.reminders) && cfg.reminders.length, alarm = remAlarm();
+  const f = typeof File !== 'undefined' ? new File(['x'], 'a.ics', { type: 'text/calendar' }) : null;
+  const canShareIcs = !!(f && navigator.canShare && navigator.share && navigator.canShare({ files: [f] }));
+  const rows = list.map((r, i) => `<div class="card" style="gap:12px">
+    <div class="row" style="justify-content:space-between;gap:12px">
+      <div class="col" style="gap:2px;min-width:0"><span id="remL${i}" style="font-size:15px;font-weight:600">${esc(r.tag)}</span><span class="muted" style="font-size:12px">${esc(r.why || 'Ajustado por ti')}</span></div>
+      <button class="switch ${r.on ? 'on' : ''}" data-act="remToggle" data-arg="${i}" role="switch" aria-checked="${r.on}" aria-labelledby="remL${i}"><span></span></button>
+    </div>
+    ${r.on ? `<div class="row" role="group" aria-label="Días de ${esc(r.tag)}" style="gap:6px;justify-content:space-between">${REM_DAYS.map(([, s, n], d) => `<button class="chip ${r.days.includes(d) ? 'on' : ''}" style="min-width:40px;padding:0;flex:1" data-act="remDay" data-arg="${i}:${d}" aria-pressed="${r.days.includes(d)}" aria-label="${n}">${s}</button>`).join('')}</div>
+    <div class="grid2">
+      <label class="col" style="gap:4px"><span class="label">Hora</span><input class="input" type="time" id="remTime${i}" data-rem="${i}" value="${esc(r.time)}" style="border-radius:14px"></label>
+      <label class="col" style="gap:4px"><span class="label">Duración</span><select class="input" id="remDur${i}" data-rem="${i}" style="border-radius:14px">${REM_DURS.map((m) => `<option value="${m}"${m === r.dur ? ' selected' : ''}>${m} min</option>`).join('')}</select></label>
+    </div>` : ''}
+  </div>`).join('');
+  return `<section class="screen" style="gap:14px">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Recordatorios en el Calendario</h1></div>
+  <div class="muted" style="font-size:13px;line-height:1.5">Un evento semanal por etiqueta, con alarma. El Calendario del iPhone te avisa aunque Arraigo esté cerrada y sin internet. ${custom ? 'Estos son tus ajustes.' : 'Propuesta a partir de tu historial: ajústala antes de descargar.'}</div>
+  ${rows}
+  <label class="row" style="justify-content:space-between;gap:12px"><span class="label">Alarma</span><select class="input" id="remAlarm" style="flex:0 1 200px;border-radius:14px">${REM_ALARMS.map(([v, t]) => `<option value="${v}"${v === alarm ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+  ${ui.remMsg ? `<div class="banner" role="status">${esc(ui.remMsg)}</div>` : ''}
+  <div class="col cta" style="gap:10px">
+    <button class="btn big" data-act="downloadIcs">Descargar para el Calendario</button>
+    ${canShareIcs ? '<button class="btn big ghost" data-act="shareIcs">Compartir el archivo…</button>' : ''}
+    ${custom ? '<button class="btn link" style="color:var(--tx2)" data-act="remReset">Volver a la propuesta de mi historial</button>' : ''}
+  </div>
+</section>`;
+}
+
+const SCREENS = { remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
 const app = document.getElementById('app');
 
 /* ───────── Anuncios para VoiceOver ─────────
@@ -1187,7 +1308,7 @@ function render() {
 function go(screen) {
   if ((ui.screen === 'tags' || ui.screen === 'places') && screen !== ui.screen) ui.notice = '';
   if (screen === 'law' && ui.screen !== 'law') ui.lawSide = 'vp';
-  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false, shareMsg: '' });
+  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false, shareMsg: '', remMsg: '' });
   if (screen === 'c1' || screen === 'c2' || screen === 'places') locate(false);
   render();
 }
@@ -1537,6 +1658,11 @@ const A = {
     render();
   },
   shareDay: () => { shareDay(); },
+  remToggle: (i) => remEdit((l) => { l[+i].on = !l[+i].on; }),
+  remDay: (a) => { const [i, d] = a.split(':').map(Number); remEdit((l) => { const ds = l[i].days; l[i].days = ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d].sort((x, y) => x - y); }); },
+  remReset: () => { ui.remMsg = ''; saveCfg({ reminders: null }); render(); },
+  downloadIcs: () => downloadIcs(),
+  shareIcs: () => { shareIcs(); },
   saveLaw: () => {
     const d = resultData();
     if (!d || !d.r.law) return;
@@ -1596,6 +1722,11 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.id === 'dur') { saveCfg({ dur: Number(e.target.value) }); render(); }
   if (e.target.id === 'sndVol') Sonido.save({ vol: Number(e.target.value) });
+  if (e.target.dataset && e.target.dataset.rem != null) {
+    const i = Number(e.target.dataset.rem), v = e.target.value;
+    if (e.target.type === 'time') { if (/^\d{2}:\d{2}$/.test(v)) remEdit((l) => { l[i].time = v; }); } else remEdit((l) => { l[i].dur = Number(v); });
+  }
+  if (e.target.id === 'remAlarm') { ui.remMsg = ''; saveCfg({ remAlarm: Number(e.target.value) }); render(); }
 });
 document.addEventListener('keydown', (e) => {
   if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else if (ui.editPlace) A.renamePlace(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
