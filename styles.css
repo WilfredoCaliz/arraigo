@@ -125,3 +125,5 @@ textarea.input{flex:none;width:100%;box-sizing:border-box;height:auto;min-height
 .lawdot{display:block;width:8px;height:8px;border-radius:50%;border:1px solid var(--line2)}
 .storefail{position:sticky;top:0;z-index:20;display:flex;gap:10px;align-items:center;margin:0 auto;max-width:480px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px 20px;background:#3A2418;color:#F5D9CF;font-size:13px;line-height:1.45;border-bottom:1px solid #6B4A3C}
 .storefail .iconbtn{border:none;background:transparent;color:#F5D9CF}
+/* «Reducir movimiento» (Ajustes › Accesibilidad › Movimiento): sin transiciones ni desplazamientos animados. */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s !important;transition-delay:0s !important;animation-duration:0s !important;animation-iteration-count:1 !important;scroll-behavior:auto !important}}

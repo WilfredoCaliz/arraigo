@@ -1,5 +1,5 @@
 /* Arraigo · service worker: guarda la interfaz en el dispositivo para que abra sin conexión. */
-const VERSION = 'arraigo-v10';
+const VERSION = 'arraigo-v11';
 const ASSETS = [
   './', './index.html', './styles.css', './sonido.js', './leyes.js', './model.js', './app.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/favicon-64.png',
