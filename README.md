@@ -90,4 +90,4 @@ Cambia `VERSION` en `sw.js` (por ejemplo `arraigo-v2`) cada vez que publiques ca
 
 ## Archivos
 
-`index.html`, `styles.css`, `app.js` (interfaz y modelo), `leyes.js` (las 365 leyes y sus grupos por etiqueta), `sonido.js` (motor de sonidos de sesión), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `receptor/Receptor.gs` (receptor de sincronización para Google Apps Script), `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
+`index.html`, `styles.css`, `model.js` (modelo de Markov: pronóstico, consejo, backtest y ajuste de pesos), `app.js` (interfaz, guardado y sincronización), `leyes.js` (las 365 leyes y sus grupos por etiqueta), `sonido.js` (motor de sonidos de sesión), `sw.js` (funcionamiento sin conexión), `manifest.webmanifest`, `receptor/Receptor.gs` (receptor de sincronización para Google Apps Script), `icons/`, `fonts/` (Inter y Space Grotesk, licencia SIL OFL).
