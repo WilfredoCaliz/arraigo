@@ -944,8 +944,36 @@ function screenSound() {
 
 const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
 const app = document.getElementById('app');
+
+/* ───────── Anuncios para VoiceOver ─────────
+   La pantalla se redibuja completa, y VoiceOver no lee una región «aria-live» recién creada. Por eso el aviso vive
+   fuera de #app, siempre el mismo. Solo habla cuando el pronóstico cambia sin salir de la pantalla (al entrar,
+   VoiceOver ya lee la pantalla), y espera un momento para decir solo el último valor si mueves la duración seguido. */
+const anuncio = (() => {
+  let el = document.getElementById('anuncio');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'anuncio'; el.className = 'sr';
+    el.setAttribute('aria-live', 'polite'); el.setAttribute('aria-atomic', 'true');
+    document.body.appendChild(el);
+  }
+  return el;
+})();
+let annTimer = null, annLast = { screen: null, pct: null };
+function announceForecast() {
+  const scr = ui.screen;
+  if (scr !== 'c1' && scr !== 'c2') { annLast = { screen: null, pct: null }; return; }
+  const p = context().pct, same = annLast.screen === scr, prev = annLast.pct;
+  annLast = { screen: scr, pct: p };
+  if (!same || prev === p) return;
+  clearTimeout(annTimer);
+  annTimer = setTimeout(() => { anuncio.textContent = `Pronóstico: ${pc(p)} de éxito${p < TH ? ', por debajo del umbral de ' + pc(TH) : ''}.`; }, 400);
+}
+
 function render() {
   const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
+  // Si el foco estaba en un control con nombre (la duración, el volumen…), vuelve a él tras redibujar: así VoiceOver no salta al inicio.
+  const ae = document.activeElement, focId = ae && ae.id && app.contains(ae) && ae.id !== 'draft' && ae.id !== 'decl' ? ae.id : null;
   app.innerHTML = (storageFail ? `<div class="storefail" role="alert"><div class="grow">No pude guardar en este teléfono: el almacenamiento puede estar lleno. Exporta una copia de seguridad desde el menú para no perder tus sesiones.</div><button class="iconbtn" data-act="hideStorage" aria-label="Cerrar aviso">×</button></div>` : '') + SCREENS[ui.screen]();
   if (ui._lastScreen !== ui.screen) window.scrollTo(0, 0); else window.scrollTo(0, keepScroll);
   ui._lastScreen = ui.screen;
@@ -954,7 +982,9 @@ function render() {
   const dc = document.getElementById('decl');
   if (dc && ui.editingDecl && document.activeElement !== dc) { dc.focus(); dc.setSelectionRange(dc.value.length, dc.value.length); }
   if (ui.scrollTo) { const t = document.getElementById(ui.scrollTo); ui.scrollTo = null; if (t) t.scrollIntoView({ block: 'start' }); }
+  if (focId) { const f = document.getElementById(focId); if (f && document.activeElement !== f) f.focus({ preventScroll: true }); }
   syncSound();
+  announceForecast();
 }
 function go(screen) {
   if ((ui.screen === 'tags' || ui.screen === 'places') && screen !== ui.screen) ui.notice = '';
