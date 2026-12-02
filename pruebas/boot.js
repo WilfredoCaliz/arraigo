@@ -8,7 +8,7 @@ module.exports = function boot(storage = {}, pre) {
   for (const [k, v] of Object.entries(storage)) w.localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
   Object.defineProperty(w.navigator, 'geolocation', { value: { getCurrentPosition() {} }, configurable: true });
   if (pre) pre(w);
-  for (const f of ['sonido.js', 'leyes.js', 'app.js']) { if (!fs.existsSync(R + f)) continue; const sc = w.document.createElement('script'); sc.textContent = fs.readFileSync(R + f, 'utf8'); w.document.body.appendChild(sc); }
+  for (const f of ['sonido.js', 'leyes.js', 'model.js', 'app.js']) { if (!fs.existsSync(R + f)) continue; const sc = w.document.createElement('script'); sc.textContent = fs.readFileSync(R + f, 'utf8'); w.document.body.appendChild(sc); }
   w.E = (code) => w.eval(code);
   w.html = () => w.document.getElementById('app').innerHTML;
   w.text = () => w.document.getElementById('app').textContent.replace(/\s+/g, ' ');
