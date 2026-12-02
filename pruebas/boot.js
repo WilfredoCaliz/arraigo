@@ -5,6 +5,7 @@ module.exports = function boot(storage = {}, pre) {
   const w = dom.window;
   w.matchMedia = () => ({ matches: false }); w.scrollTo = () => {};
   w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.HTMLCanvasElement.prototype.getContext = () => null; // jsdom no dibuja: la imagen se prueba en un navegador real
   for (const [k, v] of Object.entries(storage)) w.localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
   Object.defineProperty(w.navigator, 'geolocation', { value: { getCurrentPosition() {} }, configurable: true });
   if (pre) pre(w);

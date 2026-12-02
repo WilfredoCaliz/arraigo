@@ -504,6 +504,147 @@ function resultLaw(d) {
   return { info, n };
 }
 const sessionId = (d) => { const h = hist()[d.r.idx]; return h ? h.at : d.r.idx; };
+/* ───────── Compartir mi día ─────────
+   Una imagen vertical (1080×1920, para historias) con los votos de hoy por identidad y la ley de la etiqueta con más
+   votos, elegida con la misma rotación de la app. Se comparte con la hoja Compartir del teléfono (navigator.share):
+   sin cuentas ni conexión con redes. iOS solo abre Compartir justo después de un toque, así que la imagen se prepara
+   al entrar a la pantalla de la ley y el botón la comparte sin esperar. */
+function dayShare() {
+  const today = new Date().toDateString(), all = hist();
+  const done = all.filter((h) => h.ok && new Date(h.at).toDateString() === today);
+  if (!done.length) return null;
+  const by = new Map();
+  done.forEach((h) => { const t = h.sel.tag || null, r = by.get(t) || { tag: t, n: 0, last: 0 }; r.n += 1; r.last = Math.max(r.last, h.at); by.set(t, r); });
+  const rows = [...by.values()].sort((a, b) => b.n - a.n || b.last - a.last);
+  const lead = rows[0].tag, info = lawPool(lead, true), d = resultData();
+  // Si la sesión que acabas de terminar es de la etiqueta líder, va la misma ley que estás viendo.
+  const n = d && d.r.ok && (d.sel.tag || null) === lead ? resultLaw(d).n : info.kind === 'dia' ? info.pool[0] : leastSeen(info);
+  return { votes: done.length, min: AR.totals(all).focusMin, rows, lead, kind: info.kind, law: LEYES.byN(n), day: new Date() };
+}
+const shareKey = (s) => [s.day.toDateString(), s.votes, s.min, s.law.n, s.rows.map((r) => r.tag + ':' + r.n).join('|')].join('#');
+function wrapLines(x, text, maxW, maxLines) {
+  const lines = [];
+  let cur = '';
+  String(text).split(/\s+/).forEach((w) => { const t = cur ? cur + ' ' + w : w; if (!cur || x.measureText(t).width <= maxW) cur = t; else { lines.push(cur); cur = w; } });
+  if (cur) lines.push(cur);
+  if (lines.length <= maxLines) return lines;
+  const keep = lines.slice(0, maxLines);
+  let last = keep[maxLines - 1];
+  while (last.includes(' ') && x.measureText(last + '…').width > maxW) last = last.replace(/\s+\S+$/, '');
+  keep[maxLines - 1] = last.replace(/[,;:.]$/, '') + '…';
+  return keep;
+}
+function fitText(x, text, maxW) {
+  let t = String(text);
+  if (x.measureText(t).width <= maxW) return t;
+  while (t.length > 1 && x.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  return t.trimEnd() + '…';
+}
+function drawDay(s) {
+  const Wd = 1080, Ht = 1920, c = document.createElement('canvas');
+  c.width = Wd; c.height = Ht;
+  const x = c.getContext && c.getContext('2d');
+  if (!x) return null;
+  const C = { bg: '#0E1712', s1: '#16241C', line: '#2B4235', line2: '#3B5A48', tx: '#EDF3EE', tx2: '#C9D8CD', mut: '#9FB5A7', ok: '#7DDB8B' };
+  const SG = '"Space Grotesk", sans-serif', IN = 'Inter, sans-serif', L = 96, R = Wd - 96, W = R - L;
+  const rr = (x0, y0, w, h, r) => { x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + h, r); x.arcTo(x0 + w, y0 + h, x0, y0 + h, r); x.arcTo(x0, y0 + h, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath(); };
+  x.fillStyle = C.bg; x.fillRect(0, 0, Wd, Ht);
+  const g = x.createRadialGradient(Wd * 0.9, 0, 0, Wd * 0.9, 0, 1000);
+  g.addColorStop(0, 'rgba(125,219,139,0.16)'); g.addColorStop(1, 'rgba(125,219,139,0)');
+  x.fillStyle = g; x.fillRect(0, 0, Wd, Ht);
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  // Encabezado
+  let y = 170;
+  x.fillStyle = C.ok; x.font = `700 40px ${SG}`; x.fillText('ARRAIGO', L, y);
+  const day = s.day.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
+  x.fillStyle = C.mut; x.font = `500 36px ${IN}`; x.textAlign = 'right'; x.fillText(day.charAt(0).toUpperCase() + day.slice(1), R, y); x.textAlign = 'left';
+  // Votos de hoy
+  y = 440;
+  x.fillStyle = C.tx; x.font = `700 240px ${SG}`; x.fillText(String(s.votes), L - 8, y);
+  const nw = x.measureText(String(s.votes)).width;
+  x.fillStyle = C.ok; x.font = `600 64px ${SG}`; x.fillText(s.votes === 1 ? 'voto' : 'votos', L + nw + 30, y - 110);
+  x.fillStyle = C.tx2; x.font = `500 42px ${IN}`; x.fillText('de identidad hoy', L + nw + 30, y - 40);
+  y += 80;
+  x.fillStyle = C.mut; x.font = `500 38px ${IN}`; x.fillText(hm(s.min).replace(/ /g, ' ') + ' de enfoque', L, y);
+  // Por identidad
+  y += 110;
+  x.fillStyle = C.mut; x.font = `500 34px ${IN}`; x.fillText('Hoy voté por ser alguien que…', L, y);
+  y += 20;
+  const top = s.rows.slice(0, 5), maxN = s.rows[0].n;
+  top.forEach((r) => {
+    y += 72;
+    x.font = `600 48px ${SG}`; x.fillStyle = C.ok; x.textAlign = 'right'; x.fillText(String(r.n), R, y);
+    const cw = x.measureText(String(r.n)).width; x.textAlign = 'left';
+    x.fillStyle = C.tx; x.fillText(fitText(x, whoLabel(r.tag), W - cw - 40), L, y);
+    y += 28;
+    x.fillStyle = C.line; rr(L, y, W, 14, 7); x.fill();
+    x.fillStyle = C.ok; rr(L, y, Math.max(14, W * r.n / maxN), 14, 7); x.fill();
+    y += 14;
+  });
+  if (s.rows.length > top.length) { y += 60; x.fillStyle = C.mut; x.font = `500 34px ${IN}`; const k = s.rows.length - top.length; x.fillText(`y ${k} ${k === 1 ? 'identidad' : 'identidades'} más`, L, y); }
+  // La ley: tarjeta que ocupa el espacio que queda
+  const P = 56, cardTop = y + 90, cardMax = Ht - 200 - cardTop, IW = W - P * 2;
+  const head = s.kind === 'tag' ? 'La ley de alguien que ' + whoLabel(s.lead) : 'Ley del día';
+  x.font = `600 56px ${SG}`; const tl = wrapLines(x, s.law.t, IW, 3);
+  const used = 60 + 40 + tl.length * 68 + 40;
+  x.font = `500 46px ${SG}`; const ql = wrapLines(x, s.law.q, IW, Math.max(1, Math.min(6, Math.floor((cardMax - P * 2 - used) / 60))));
+  const cardH = Math.min(cardMax, P * 2 + used + ql.length * 60 - 20);
+  x.fillStyle = C.s1; rr(L, cardTop, W, cardH, 36); x.fill();
+  x.strokeStyle = C.line2; x.lineWidth = 2; rr(L, cardTop, W, cardH, 36); x.stroke();
+  let cy = cardTop + P + 34;
+  x.font = `600 30px ${IN}`; const pill = 'Ley ' + s.law.n, pw = x.measureText(pill).width + 44;
+  x.strokeStyle = C.ok; rr(L + P, cy - 36, pw, 50, 25); x.stroke();
+  x.fillStyle = C.ok; x.fillText(pill, L + P + 22, cy);
+  x.fillStyle = C.mut; x.font = `500 30px ${IN}`; x.fillText(fitText(x, head, IW - pw - 24), L + P + pw + 24, cy);
+  cy += 40;
+  x.fillStyle = C.tx; x.font = `600 56px ${SG}`; tl.forEach((l) => { cy += 68; x.fillText(l, L + P, cy); });
+  cy += 40;
+  x.fillStyle = C.ok; x.font = `500 46px ${SG}`; ql.forEach((l) => { cy += 60; x.fillText(l, L + P, cy); });
+  // Pie
+  x.textAlign = 'center'; x.fillStyle = C.tx2; x.font = `600 40px ${SG}`; x.fillText('Tú decides quién eres', Wd / 2, Ht - 110);
+  x.textAlign = 'left';
+  return c;
+}
+async function buildShareFile(s) {
+  try { await Promise.all(['700 240px "Space Grotesk"', '600 56px "Space Grotesk"', '500 46px "Space Grotesk"', '500 38px Inter', '600 30px Inter'].map((f) => document.fonts.load(f))); } catch (e) {}
+  const c = drawDay(s);
+  if (!c) return null;
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  if (!blob) return null;
+  const d = s.day, iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  return new File([blob], 'arraigo-mi-dia-' + iso + '.png', { type: 'image/png' });
+}
+let shareCache = { key: null, file: null, busy: null };
+function prepareShare() {
+  const s = dayShare();
+  if (!s) return null;
+  const k = shareKey(s);
+  if (shareCache.key === k && (shareCache.file || shareCache.busy)) return shareCache;
+  const entry = { key: k, file: null, busy: null };
+  entry.busy = buildShareFile(s).then((f) => { entry.file = f; entry.busy = null; return f; }).catch(() => { entry.busy = null; return null; });
+  shareCache = entry;
+  return entry;
+}
+async function shareDay() {
+  const entry = prepareShare();
+  if (!entry) return;
+  const waited = !entry.file, file = entry.file || (await entry.busy);
+  if (!file) { ui.shareMsg = 'No pude crear la imagen en este teléfono.'; render(); return; }
+  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Mi día en Arraigo' }); ui.shareMsg = ''; }
+    catch (e) {
+      if (e && e.name === 'AbortError') return;
+      ui.shareMsg = e && e.name === 'NotAllowedError' && waited ? 'La imagen ya está lista: toca «Compartir mi día» otra vez.' : 'No pude abrir Compartir en este teléfono.';
+      render();
+    }
+    return;
+  }
+  // Sin la hoja Compartir con archivos (algunos navegadores de escritorio): se descarga la imagen.
+  const url = URL.createObjectURL(file), a = document.createElement('a');
+  a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 function screenLaw() {
   const d = resultData();
   if (!d) return screenC1();
@@ -512,6 +653,7 @@ function screenLaw() {
   const accent = ok ? 'var(--ok)' : '#F2C94C', side = ui.lawSide === 'ng' ? 'ng' : 'vp';
   const min = Math.floor((r.elapsed || 0) / 60000);
   const saved = lawStore().journal.find((j) => j.session === sessionId(d) && j.n === n);
+  const share = dayShare();
   const idx = info.pool.indexOf(n), seen = lawStore().seen[info.key] || {};
   let heading, lead, why;
   if (!ok) {
@@ -553,6 +695,7 @@ function screenLaw() {
     ${saved
       ? `<button class="btn big ghost" style="gap:8px;border-color:${accent};color:${accent};background:var(--s2);font-weight:600" data-act="saveLaw" aria-pressed="true">${I.check}En tu bitácora · ${saved.side === 'ng' ? 'negocios' : 'vida personal'}</button>`
       : `<button class="btn big ghost" style="gap:8px;font-weight:600" data-act="saveLaw" aria-pressed="false">${I.bookmark}Guardar en mi bitácora</button>`}
+    ${share ? `<button class="btn big ghost" style="gap:8px;font-weight:600" data-act="shareDay" aria-label="Compartir mi día: imagen con ${share.votes} ${share.votes === 1 ? 'voto' : 'votos'} de hoy y la ley ${share.law.n}">${I.share}Compartir mi día</button>${ui.shareMsg ? `<div class="muted" role="status" style="text-align:center">${esc(ui.shareMsg)}</div>` : ''}` : ''}
     <div class="grid2"><button class="btn ghost big" data-act="go" data-arg="forest">Ver mi bosque</button><button class="btn big" style="background:${accent}" data-act="newSession">${ok ? 'Plantar otro' : 'Plantar de nuevo'}</button></div>
   </div>
 </section>`;
@@ -985,11 +1128,12 @@ function render() {
   if (focId) { const f = document.getElementById(focId); if (f && document.activeElement !== f) f.focus({ preventScroll: true }); }
   syncSound();
   announceForecast();
+  if (ui.screen === 'law') prepareShare();
 }
 function go(screen) {
   if ((ui.screen === 'tags' || ui.screen === 'places') && screen !== ui.screen) ui.notice = '';
   if (screen === 'law' && ui.screen !== 'law') ui.lawSide = 'vp';
-  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false });
+  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false, shareMsg: '' });
   if (screen === 'c1' || screen === 'c2' || screen === 'places') locate(false);
   render();
 }
@@ -1336,6 +1480,7 @@ const A = {
     write(K.result, { ...d.r, law: next });
     render();
   },
+  shareDay: () => { shareDay(); },
   saveLaw: () => {
     const d = resultData();
     if (!d || !d.r.law) return;
