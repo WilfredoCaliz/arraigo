@@ -192,6 +192,7 @@ function screenC1() {
     <div class="avatar" role="img" aria-label="Perfil">W</div>
     ${ui.menu ? menuHtml() : ''}
   </div>
+  ${geoBanner()}
   ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
   ${!standalone && !settings.installHidden ? `<div class="banner">${I.share}<div class="grow">Instala Arraigo: en Safari toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>.</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideInstall" aria-label="Cerrar aviso">×</button></div>` : ''}
   <div class="col" style="gap:4px">
@@ -252,6 +253,7 @@ function screenC2() {
   const chips = placeNames().map((p) => chip(p, c.ap.place === p, 'pickPlace', p)).join('');
   return `<section class="screen" style="gap:14px">
   <div class="row" style="gap:12px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver al paso 1">${I.back}</button><div class="eyebrow">Configurar sesión · 2 de 2</div></div>
+  ${geoBanner()}
   <div class="col" style="gap:8px">
     <div class="row" style="justify-content:space-between"><span class="label">Duración</span><span style="font-size:13px"><strong id="durMin" style="color:var(--ok)">${cfg.dur} min</strong> · tramo <span id="durRange">${AR.DUR.label[AR.bucket(cfg.dur)]}</span></span></div>
     <input type="range" id="dur" min="10" max="120" step="5" value="${cfg.dur}" aria-label="Duración de la sesión en minutos">
@@ -1085,6 +1087,57 @@ function screenSound() {
 </section>`;
 }
 
+/* ───────── Alerta de lugar recurrente ─────────
+   Con Arraigo abierta en Configurar sesión, si el GPS te ubica en un lugar guardado (con ubicación fijada), aparece
+   una alerta: qué identidad sueles votar allí, el pronóstico y un botón para plantar ya. iOS no deja usar el GPS
+   con la app cerrada, así que la alerta solo existe con la app en pantalla. «Ahora no» o plantar la silencian
+   4 horas en ese lugar. VoiceOver la anuncia una vez. */
+const GEO_KEY = 'arraigo.geoAlert', GEO_QUIET = 4 * 3600e3;
+function placeAlert() {
+  if (ui.screen !== 'c1' && ui.screen !== 'c2') return null;
+  if (read(K.active, null)) return null;
+  const m = gpsMatch();
+  if (!m) return null;
+  const q = read(GEO_KEY, null);
+  if (q && q.place === m.name && Date.now() - q.at < GEO_QUIET) return null;
+  const h = hist(), cnt = {};
+  h.forEach((x) => { if (x.ok && x.sel.place === m.name && x.sel.tag) cnt[x.sel.tag] = (cnt[x.sel.tag] || 0) + 1; });
+  const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || null;
+  const tag = top || (cfg.tag && allTags().includes(cfg.tag) ? cfg.tag : null);
+  const P = AR.forecast({ tag, dur: cfg.dur, place: m.name, hour: band(new Date()) }, startState(), h).P;
+  return { place: m.name, tag, usual: !!top, n: top ? cnt[top] : 0, pct: pct(P) };
+}
+function placeAlertText(pa) {
+  const v = pa.tag && AR.verbOf(pa.tag);
+  const usual = pa.usual ? `Aquí has sido alguien que ${v || pa.tag} ${pa.n === 1 ? 'una vez' : pa.n.toLocaleString('es-CO') + ' veces'}. ` : '';
+  return `${usual}Pronóstico${pa.tag ? ' para ' + pa.tag : ''}: ${pc(pa.pct)} de éxito.`;
+}
+function geoBanner() {
+  const pa = placeAlert();
+  if (!pa) return '';
+  return `<div class="card" style="gap:12px;border-color:var(--ok)">
+    <div class="row" style="gap:10px;align-items:flex-start">${I.pin}<div class="col grow" style="gap:4px"><span style="font-size:15px;font-weight:600">Estás en ${esc(pa.place)}</span><span style="font-size:14px;line-height:1.45;color:var(--tx2)">${esc(placeAlertText(pa))}</span></div></div>
+    <div class="grid2"><button class="btn ghost" data-act="geoLater">Ahora no</button>${pa.tag ? `<button class="btn" data-act="geoPlant">Plantar · ${esc(AR.bare(pa.tag) || pa.tag)}</button>` : `<button class="btn" data-act="go" data-arg="c1">Elegir etiqueta</button>`}</div>
+  </div>`;
+}
+let geoSaid = null;
+function announcePlace() {
+  const pa = placeAlert();
+  if (!pa) { geoSaid = null; return; }
+  if (geoSaid === pa.place) return;
+  geoSaid = pa.place;
+  anuncio.textContent = `Estás en ${pa.place}. ${placeAlertText(pa)}`;
+}
+// Mientras Configurar sesión está en pantalla, vuelve a mirar el GPS cada 2 minutos y solo redibuja si cambió el lugar.
+function watchPlace() {
+  if (document.visibilityState !== 'visible' || (ui.screen !== 'c1' && ui.screen !== 'c2') || read(K.active, null) || !('geolocation' in navigator)) return;
+  const before = (gpsMatch() || {}).name || null;
+  navigator.geolocation.getCurrentPosition((p) => {
+    Object.assign(gps, { status: 'ok', lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() });
+    if (((gpsMatch() || {}).name || null) !== before) render();
+  }, () => {}, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+}
+
 const SCREENS = { c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
 const app = document.getElementById('app');
 
@@ -1129,6 +1182,7 @@ function render() {
   syncSound();
   announceForecast();
   if (ui.screen === 'law') prepareShare();
+  announcePlace();
 }
 function go(screen) {
   if ((ui.screen === 'tags' || ui.screen === 'places') && screen !== ui.screen) ui.notice = '';
@@ -1393,6 +1447,8 @@ const A = {
   pickSp: (s) => { saveCfg({ sp: s }); render(); },
   applyFix: () => { const c = context(); applyAdvice(advice(c.sel, c.from, c.h)); render(); },
   plant: () => plant(),
+  geoLater: () => { const m = gpsMatch(); if (m) write(GEO_KEY, { place: m.name, at: Date.now() }); render(); },
+  geoPlant: () => { const pa = placeAlert(); if (!pa || !pa.tag) return; write(GEO_KEY, { place: pa.place, at: Date.now() }); saveCfg({ tag: pa.tag, placeAuto: true }); plant(); },
   cancelGrace: () => { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); },
   toggleDeep: () => {
     const a = read(K.active, null);
@@ -1569,5 +1625,6 @@ document.addEventListener('keydown', (e) => {
   }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   window.addEventListener('online', () => scheduleSync(1000));
+  setInterval(watchPlace, 120000);
   scheduleSync(3000);
 })();
