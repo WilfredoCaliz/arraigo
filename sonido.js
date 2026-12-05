@@ -9,26 +9,54 @@ const Sonido = (() => {
     { id: 'fuego', name: 'Fuego' }, { id: 'tormenta', name: 'Tormenta' }, { id: 'arroyo', name: 'Arroyo' }
   ];
   const MAX = 3;
-  const DEF = { on: true, tone: 528, elems: ['lluvia', 'arroyo'], vol: 60 };
+  /* Ruido de color: 8 voces repartidas por el pad «Sintonizar ruido» (x, y de 0 a 1). El centro es silencio.
+     Cada voz es ruido sintetizado: blanco, rosa (−3 dB/oct), marrón (−6), azul (+3), violeta (+6); gris es blanco
+     ecualizado como lo oye el oído, profundo es marrón bajo 180 Hz y verde realza los medios (~500 Hz). */
+  const NOISES = [
+    { id: 'marron', name: 'Marrón', color: '#C2642A', x: 0.1, y: 0.1 }, { id: 'rosa', name: 'Rosa', color: '#E9529E', x: 0.5, y: 0.1 },
+    { id: 'blanco', name: 'Blanco', color: '#FFFFFF', x: 0.9, y: 0.1 }, { id: 'gris', name: 'Gris', color: '#A9AFAC', x: 0.9, y: 0.5 },
+    { id: 'azul', name: 'Azul', color: '#3D63FF', x: 0.9, y: 0.9 }, { id: 'violeta', name: 'Violeta', color: '#9B3BE6', x: 0.5, y: 0.9 },
+    { id: 'profundo', name: 'Profundo', color: '#6E6E6E', x: 0.1, y: 0.9 }, { id: 'verde', name: 'Verde', color: '#5CC34A', x: 0.1, y: 0.5 }
+  ];
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  // Pesos por cercanía (inverso del cubo de la distancia) y una compuerta que apaga el ruido cerca del centro.
+  function noiseMix(pos) {
+    if (!pos) return { gate: 0, weights: NOISES.map(() => 0), top: [], silent: true };
+    const w = NOISES.map((n) => 1 / Math.pow(Math.hypot(n.x - pos.x, n.y - pos.y) + 0.04, 3));
+    const sum = w.reduce((a, b) => a + b, 0), weights = w.map((v) => v / sum);
+    const d = Math.hypot(pos.x - 0.5, pos.y - 0.5), k = clamp01((d - 0.08) / 0.1), gate = k * k * (3 - 2 * k);
+    const top = NOISES.map((n, i) => ({ ...n, w: weights[i] })).sort((a, b) => b.w - a.w).slice(0, 2);
+    const share = Math.round((100 * top[0].w) / (top[0].w + top[1].w));
+    return { gate, weights, silent: gate === 0, top: [{ ...top[0], share }, { ...top[1], share: 100 - share }] };
+  }
+  function noiseLabel(pos) {
+    const m = noiseMix(pos);
+    if (m.silent) return 'Sin ruido';
+    const [a, b] = m.top;
+    return a.share >= 80 ? 'Ruido ' + a.name.toLowerCase() : `${a.name} ${a.share} % · ${b.name} ${b.share} %`;
+  }
+  const DEF = { on: true, tone: 528, elems: ['lluvia', 'arroyo'], vol: 60, noise: null };
 
   /* ───────── Preferencias ───────── */
   const clean = (x) => ({
     on: x.on !== false,
     tone: TONES.includes(x.tone) ? x.tone : null,
     elems: (Array.isArray(x.elems) ? x.elems : []).filter((id, i, l) => ELEMS.some((e) => e.id === id) && l.indexOf(id) === i).slice(0, MAX),
-    vol: Math.max(0, Math.min(100, Number.isFinite(x.vol) ? x.vol : DEF.vol))
+    vol: Math.max(0, Math.min(100, Number.isFinite(x.vol) ? x.vol : DEF.vol)),
+    noise: x.noise && Number.isFinite(x.noise.x) && Number.isFinite(x.noise.y) && !noiseMix({ x: clamp01(x.noise.x), y: clamp01(x.noise.y) }).silent
+      ? { x: Math.round(clamp01(x.noise.x) * 1000) / 1000, y: Math.round(clamp01(x.noise.y) * 1000) / 1000 } : null
   });
   let s = (() => { try { return clean({ ...DEF, ...(JSON.parse(localStorage.getItem(KEY) || 'null') || {}) }); } catch (e) { return clean(DEF); } })();
-  const settings = () => ({ ...s, elems: [...s.elems] });
+  const settings = () => ({ ...s, elems: [...s.elems], noise: s.noise ? { ...s.noise } : null });
   function save(patch) {
     s = clean({ ...s, ...patch });
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
-    if (eng) { eng.setTone(s.tone); eng.setElems(s.elems); }
+    if (eng) { eng.setTone(s.tone); eng.setElems(s.elems); eng.setNoise(noiseNow()); }
     if (playing) setVolume(s.vol);
   }
   const nameOf = (id) => (ELEMS.find((e) => e.id === id) || {}).name || id;
   const describe = (x = s) => {
-    const parts = (x.tone ? [x.tone + ' Hz'] : []).concat((x.elems || []).map(nameOf));
+    const parts = (x.noise ? [noiseLabel(x.noise)] : []).concat(x.tone ? [x.tone + ' Hz'] : []).concat((x.elems || []).map(nameOf));
     return parts.length ? parts.join(' · ') : 'Silencio';
   };
 
@@ -48,8 +76,8 @@ const Sonido = (() => {
   function makeNoise(ctx) {
     const len = Math.floor(ctx.sampleRate * 8), r = prng(20261129);
     const mk = () => ctx.createBuffer(1, len, ctx.sampleRate);
-    const white = mk(), pink = mk(), brown = mk();
-    const w = white.getChannelData(0), p = pink.getChannelData(0), b = brown.getChannelData(0);
+    const white = mk(), pink = mk(), brown = mk(), blue = mk(), violet = mk();
+    const w = white.getChannelData(0), p = pink.getChannelData(0), b = brown.getChannelData(0), bl = blue.getChannelData(0), vi = violet.getChannelData(0);
     let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
     for (let i = 0; i < len; i++) {
       const x = r() * 2 - 1;
@@ -59,7 +87,9 @@ const Sonido = (() => {
       p[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + x * 0.5362) * 0.11; b6 = x * 0.115926;
       last = (last + 0.02 * x) / 1.02; b[i] = last * 3.5;
     }
-    return { white, pink, brown };
+    // Azul y violeta: la diferencia entre muestras sube 6 dB por octava (rosa → azul, blanco → violeta).
+    for (let i = 0; i < len; i++) { const j = (i + len - 1) % len; bl[i] = (p[i] - p[j]) * 2.2; vi[i] = (w[i] - w[j]) * 0.5; }
+    return { white, pink, brown, blue, violet };
   }
 
   function createEngine(ctx, seed) {
@@ -236,18 +266,53 @@ const Sonido = (() => {
       g.gain.linearRampToValueAtTime(0.12 * LEVEL.tone, t + fade);
       tone = { freq, g, src: [o1, lfo] };
     }
+    // Ruido de color: las 8 voces suenan en bucle y el pad solo cambia sus volúmenes (suave, sin cortes).
+    // NLEVEL iguala el volumen percibido de cada voz (medido con ponderación A sobre el audio real, 2 dB por debajo de la mediana de los sonidos de naturaleza).
+    const NLEVEL = { marron: 0.378, rosa: 0.3, blanco: 0.086, gris: 0.079, azul: 0.23, violeta: 0.175, profundo: 1.218, verde: 0.582 };
+    // Las voces de ruido no usan el azar con semilla: así no cambian las gotas ni los truenos de la sesión.
+    const loopN = (kind, l) => { const n = ctx.createBufferSource(); n.buffer = noise[kind]; n.loop = true; n.start(ctx.currentTime, Math.random() * 7); l.push(n); return n; };
+    const eq = (type, f, q, db) => { const n = filt(type, f, q); n.gain.value = db; return n; };
+    const NSRC = {
+      marron: (l) => loopN('brown', l), rosa: (l) => loopN('pink', l), blanco: (l) => loopN('white', l), azul: (l) => loopN('blue', l), violeta: (l) => loopN('violet', l),
+      // Gris: blanco con la curva inversa de igual sonoridad (más graves, menos 2–5 kHz, algo más de agudos).
+      gris: (l) => chain(loopN('white', l), eq('lowshelf', 220, null, 12), eq('peaking', 3500, 1, -6), eq('highshelf', 9000, null, 5)),
+      profundo: (l) => chain(loopN('brown', l), filt('lowpass', 180, 0.7)),
+      verde: (l) => chain(loopN('pink', l), filt('bandpass', 500, 0.6))
+    };
+    let noiseV = null;
+    function setNoise(pos, tc = 0.12) {
+      const m = noiseMix(pos), t = ctx.currentTime;
+      if (m.silent) {
+        if (noiseV) { Object.values(noiseV).forEach((v) => drop(v.g, v.src, 0.8)); noiseV = null; }
+        return;
+      }
+      if (!noiseV) {
+        noiseV = {};
+        NOISES.forEach((n) => { const src = [], g = gain(0); NSRC[n.id](src).connect(g); g.connect(out); noiseV[n.id] = { g, src }; });
+      }
+      NOISES.forEach((n, i) => {
+        const p = noiseV[n.id].g.gain;
+        p.cancelScheduledValues(t);
+        p.setTargetAtTime(Math.sqrt(m.weights[i]) * m.gate * NLEVEL[n.id], t, tc);
+      });
+    }
     function tick(until) { Object.keys(live).forEach((id) => live[id].tick(until)); }
     function stop(fade = 1.5) {
       Object.keys(live).forEach((id) => drop(live[id].o, live[id].src, fade));
       if (tone) drop(tone.g, tone.src, fade);
+      if (noiseV) { Object.values(noiseV).forEach((v) => drop(v.g, v.src, fade)); noiseV = null; }
       Object.keys(live).forEach((id) => delete live[id]);
       tone = null;
     }
-    return { out, setTone, setElems, tick, stop, LEVEL };
+    return { out, setTone, setElems, setNoise, tick, stop, LEVEL, NLEVEL };
   }
 
   /* ───────── Reproducción en el teléfono ───────── */
   let ctx = null, master = null, eng = null, seed = null, playing = false, timer = null, idle = null, lastResume = 0;
+  // Mientras sintonizas, el pad suena en vivo sin guardar; al aplicar o salir vuelve a lo guardado.
+  let preview;
+  const noiseNow = () => (preview !== undefined ? preview : s.noise);
+  function previewNoise(pos) { preview = pos === undefined ? undefined : pos; if (eng) eng.setNoise(noiseNow()); }
   const listeners = [];
   const notify = () => listeners.forEach((fn) => { try { fn(); } catch (e) {} });
   const volGain = (v) => Math.pow(v / 100, 1.6) * 1.1;
@@ -305,6 +370,7 @@ const Sonido = (() => {
       eng.out.connect(master);
       eng.setTone(s.tone, 2);
       eng.setElems(s.elems, 2);
+      eng.setNoise(noiseNow(), 0.6);
     }
     tryResume(!playing);
     startTimer();
@@ -325,7 +391,7 @@ const Sonido = (() => {
   document.addEventListener('click', unlock, true);
 
   return {
-    TONES, ELEMS, MAX, settings, save, describe, nameOf, newSeed,
+    TONES, ELEMS, MAX, NOISES, noiseMix, noiseLabel, previewNoise, settings, save, describe, nameOf, newSeed,
     setPlaying, setVolume, end, status, resume: () => tryResume(true),
     onChange: (fn) => listeners.push(fn),
     _createEngine: createEngine, _prng: prng

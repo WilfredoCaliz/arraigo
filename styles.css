@@ -143,3 +143,20 @@ body.has-tabbar .screen{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
 .navrow+.navrow{border-top:1px solid var(--line)}
 .navrow .t{font-size:15px;font-weight:500}
 .navrow .s{font-size:13px;color:var(--mut)}
+/* Sintonizar ruido: pad de ruido de color */
+.npad{position:relative;width:100%;max-width:360px;aspect-ratio:1;align-self:center;border:none;padding:0;border-radius:14%;overflow:hidden;background:#0C0C0C;cursor:crosshair;touch-action:none;-webkit-user-select:none;user-select:none}
+.npad:focus-visible{outline:2px solid var(--ok);outline-offset:4px}
+.npad>span,.npad>svg{position:absolute;pointer-events:none}
+.npad-corners{inset:0;background:radial-gradient(circle at 0 0,#9A4F1C 0,rgba(154,79,28,0) 45%),radial-gradient(circle at 100% 0,#D9D9DC 0,rgba(217,217,220,0) 45%),radial-gradient(circle at 100% 100%,#2438F0 0,rgba(36,56,240,0) 48%),radial-gradient(circle at 0 100%,#050505 0,rgba(5,5,5,0) 45%)}
+.npad-disc{inset:5%;border-radius:50%;filter:blur(2px);background:conic-gradient(from 0deg,#EA4FC4 0deg,#F07FD9 40deg,#C48AE0 90deg,#7E55E8 135deg,#6A24D9 180deg,#2E1838 222deg,#2E5A1F 248deg,#69B53B 272deg,#C9A33B 302deg,#F2623A 326deg,#EA4FC4 360deg)}
+.npad-glow{inset:5%;border-radius:50%;background:radial-gradient(circle,rgba(255,232,246,.85) 0,rgba(255,232,246,.45) 22%,rgba(255,232,246,0) 52%)}
+.npad-grain{inset:0;width:100%;height:100%;opacity:.22;mix-blend-mode:overlay}
+.npad-hole{left:50%;top:50%;width:18%;height:18%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 40% 35%,#3A3D3B 0,#1D201E 70%)}
+.npad .ndot{width:9px;height:9px;transform:translate(-50%,-50%);border-radius:50%;opacity:.55;box-shadow:0 0 6px currentColor;transition:opacity .2s}
+.npad .ndot.on{opacity:1}
+.npad .nring{width:18.7%;height:18.7%;transform:translate(-50%,-50%);border-radius:50%;border:4px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.nlbl{margin:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;color:var(--tx2);min-height:20px}
+.nlbl>span:first-child{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.nmini{position:relative;width:44px;height:44px;flex-shrink:0;border-radius:12px;background:conic-gradient(from 0deg,#EA4FC4,#C48AE0,#6A24D9,#2E5A1F,#69B53B,#F2623A,#EA4FC4)}
+.nmini>span{position:absolute;width:12px;height:12px;transform:translate(-50%,-50%);border-radius:50%;border:2.5px solid #fff}
+.ncard{flex:1;min-width:0;min-height:56px;display:flex;align-items:center;gap:12px;border:none;background:transparent;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}

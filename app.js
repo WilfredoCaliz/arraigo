@@ -1073,6 +1073,7 @@ function syncSound() {
   const a = read(K.active, null), on = Sonido.settings().on;
   if (a) Sonido.setPlaying(on && !a.sndOff && !isPaused(a, Date.now()), a.sndSeed);
   else if (ui.screen === 'sound' && ui.sndPreview && on) Sonido.setPlaying(true);
+  else if (ui.screen === 'noise' && ui.noiseLive && on) Sonido.setPlaying(true);
   else Sonido.end();
 }
 function soundCard() {
@@ -1118,6 +1119,7 @@ function screenSound() {
       <div class="row" style="justify-content:space-between"><span class="label">Tono de fondo</span><span class="muted">Opción estética · uno a la vez</span></div>
       <div class="grid4" role="radiogroup" aria-label="Tono de fondo">${tones}</div>
     </div>
+    ${noiseCard(st)}
     <div class="col" style="gap:8px">
       <div class="row" style="justify-content:space-between"><span class="label">Naturaleza</span><span class="muted">${st.elems.length} de ${Sonido.MAX}</span></div>
       <div class="grid3">${tiles}</div>
@@ -1450,7 +1452,76 @@ function screenExps() {
 </section>`;
 }
 
-const SCREENS = { yo: screenYo, datos: screenDatos, exps: screenExps, vis: screenVis, remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
+/* ───────── Sintonizar ruido: pad de ruido de color ─────────
+   Ocho ruidos repartidos por el pad; la posición del aro decide la mezcla y el centro es silencio. Mientras
+   arrastras suena en vivo (sin guardar); «Aplicar» lo guarda y la ✕ vuelve a lo que tenías. Con flechas también. */
+const npos = (p) => `left:${(p.x * 100).toFixed(1)}%;top:${(p.y * 100).toFixed(1)}%`;
+const noiseDraft = () => ui.noiseDraft || Sonido.settings().noise || { x: 0.5, y: 0.5 };
+function noiseView(p) {
+  const m = Sonido.noiseMix(p);
+  return { label: Sonido.noiseLabel(p), color: m.silent ? '#3A3D3B' : m.top[0].color, lead: m.silent ? null : m.top[0].id };
+}
+function screenNoise() {
+  if (!hasSound()) return screenC1();
+  const p = noiseDraft(), v = noiseView(p);
+  const dots = Sonido.NOISES.map((n) => `<span class="ndot${n.id === v.lead ? ' on' : ''}" data-nid="${n.id}" style="${npos(n)};background:${n.color};color:${n.color}"></span>`).join('');
+  return `<section class="screen" style="gap:20px">
+  <div class="row" style="justify-content:space-between"><button class="iconbtn" style="border-radius:50%" data-act="noiseClose" aria-label="Cerrar sin cambiar el ruido"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="eyebrow">Arraigo · Sonido</span><span style="width:44px"></span></div>
+  <div class="col" style="align-items:center;text-align:center;gap:8px;margin-top:4px"><h1 class="h1">Sintonizar ruido</h1><p style="margin:0;font-size:16px;line-height:1.4;color:var(--tx2);max-width:290px">Muévete por el pad para elegir el ruido que necesitas</p></div>
+  <button id="noisePad" class="npad" aria-label="Pad de ruido de color: arrastra o usa las flechas; el centro es silencio" aria-describedby="noiseLbl">
+    <span class="npad-corners"></span><span class="npad-disc"></span><span class="npad-glow"></span>
+    <svg class="npad-grain" aria-hidden="true"><filter id="ngrain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#ngrain)"/></svg>
+    <span class="npad-hole"></span>${dots}<span id="noiseRing" class="nring" style="${npos(p)}"></span>
+  </button>
+  <p id="noiseLbl" class="nlbl"><span id="noiseSw" style="background:${v.color}"></span><span id="noiseTxt">${esc(v.label)}</span></p>
+  <div class="cta"><button class="btn big" style="width:100%;background:#1A2420;color:var(--tx);font-weight:500;font-size:18px;height:60px;border-radius:20px" data-act="noiseApply">Aplicar</button></div>
+</section>`;
+}
+// Durante el arrastre no se redibuja la pantalla: solo se mueven el aro, el punto encendido y el texto.
+function noiseMove(p, say) {
+  ui.noiseDraft = p; ui.noiseLive = true;
+  Sonido.previewNoise(p);
+  syncSound();
+  const v = noiseView(p), ring = document.getElementById('noiseRing');
+  if (ring) ring.setAttribute('style', npos(p));
+  document.querySelectorAll('.ndot').forEach((d) => d.classList.toggle('on', d.dataset.nid === v.lead));
+  const sw = document.getElementById('noiseSw'), tx = document.getElementById('noiseTxt');
+  if (sw) sw.style.background = v.color;
+  if (tx) tx.textContent = v.label;
+  if (say) anuncio.textContent = v.label;
+}
+function noiseAt(e) {
+  const r = document.getElementById('noisePad').getBoundingClientRect(), c = (v) => Math.max(0.08, Math.min(0.92, v));
+  return { x: c((e.clientX - r.left) / r.width), y: c((e.clientY - r.top) / r.height) };
+}
+let noiseDrag = false;
+document.addEventListener('pointerdown', (e) => {
+  const pad = e.target.closest && e.target.closest('#noisePad');
+  if (!pad) return;
+  noiseDrag = true;
+  try { pad.setPointerCapture(e.pointerId); } catch (err) {}
+  e.preventDefault();
+  noiseMove(noiseAt(e));
+});
+document.addEventListener('pointermove', (e) => { if (noiseDrag) noiseMove(noiseAt(e)); });
+document.addEventListener('pointerup', () => { noiseDrag = false; });
+document.addEventListener('pointercancel', () => { noiseDrag = false; });
+function noiseCard(st) {
+  const p = st.noise, v = p ? noiseView(p) : null;
+  return `<div class="col" style="gap:8px">
+      <div class="row" style="justify-content:space-between"><span class="label">Ruido de fondo</span><span class="muted">Ocho colores · opcional</span></div>
+      <div class="card" style="flex-direction:row;align-items:center;gap:8px;padding:8px 8px 8px 12px">
+        <button class="ncard" data-act="go" data-arg="noise" aria-label="Sintonizar ruido de fondo: ${p ? esc(v.label) : 'sin ruido'}">
+          <span class="nmini" aria-hidden="true">${p ? `<span style="${npos(p)}"></span>` : ''}</span>
+          <span class="col grow" style="gap:2px;min-width:0;text-align:left"><span style="font-size:15px;font-weight:600;color:var(--tx)">${p ? esc(v.label) : 'Sin ruido'}</span><span class="muted" style="font-size:13px">${p ? 'Toca para sintonizar otro' : 'Blanco, rosa, marrón y más'}</span></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color:var(--mut);flex-shrink:0"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        ${p ? '<button class="iconbtn" data-act="noiseOff" aria-label="Quitar el ruido de fondo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : ''}
+      </div>
+    </div>`;
+}
+
+const SCREENS = { noise: screenNoise, yo: screenYo, datos: screenDatos, exps: screenExps, vis: screenVis, remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
 const app = document.getElementById('app');
 
 /* ───────── Anuncios para VoiceOver ─────────
@@ -1498,6 +1569,8 @@ function render() {
   announcePlace();
 }
 function go(screen) {
+  // Al salir del pad sin aplicar, el ruido vuelve a lo guardado.
+  if (ui.screen === 'noise' && screen !== 'noise' && hasSound()) { Sonido.previewNoise(undefined); ui.noiseDraft = null; ui.noiseLive = false; }
   if ((ui.screen === 'tags' || ui.screen === 'places') && screen !== ui.screen) ui.notice = '';
   if (screen === 'law' && ui.screen !== 'law') ui.lawSide = 'vp';
   Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false, shareMsg: '', remMsg: '', expErr: '', expConfirm: null, expForm: screen === 'exps' && ui.screen === 'exps' ? ui.expForm : null });
@@ -1533,7 +1606,7 @@ function finish(ok, elapsedMs, endAt) {
   const at = Math.round(endAt || Date.now()), h = hist(), entry = { at, start: a.startAt, from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs), deep: a.deep !== false };
   if (a.pauseUsed || a.pauseAt) entry.paused = true;
   // Qué sonó en la sesión, con su semilla: permite repetirla y estudiar qué sonidos acompañan tus éxitos.
-  if (hasSound() && a.sndSeed != null) { const st = Sonido.settings(); if (st.on && !a.sndOff) entry.snd = { tone: st.tone, elems: st.elems, seed: a.sndSeed }; }
+  if (hasSound() && a.sndSeed != null) { const st = Sonido.settings(); if (st.on && !a.sndOff) entry.snd = { tone: st.tone, elems: st.elems, seed: a.sndSeed, ...(st.noise ? { noise: st.noise } : {}) }; }
   // Experimento: la sesión queda en su condición, y la condición pendiente se libera para la siguiente.
   if (a.exp) { entry.exp = a.exp.id; entry.cond = a.exp.cond; if (a.exp.plan) entry.expPlan = a.exp.plan; if (a.exp.vis != null) entry.expVis = a.exp.vis; write(K.expPend, null); }
   h.push(entry);
@@ -1913,6 +1986,9 @@ const A = {
     render();
   },
   sndPreview: () => { ui.sndPreview = !ui.sndPreview; render(); },
+  noiseApply: () => { const p = noiseDraft(); Sonido.save({ noise: Sonido.noiseMix(p).silent ? null : p }); go('sound'); },
+  noiseClose: () => go('sound'),
+  noiseOff: () => { Sonido.save({ noise: null }); render(); },
   sndMute: () => {
     const a = read(K.active, null);
     if (!a) return;
@@ -1957,6 +2033,10 @@ document.addEventListener('keydown', (e) => {
   if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else if (ui.editPlace) A.renamePlace(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
   if (e.target.id === 'decl' && e.key === 'Escape') A.cancelDecl();
   if (e.target.id === 'syncUrl' && e.key === 'Enter') { e.preventDefault(); A.connectSync(); }
+  if (e.target.id === 'noisePad') {
+    const d = { ArrowLeft: [-0.04, 0], ArrowRight: [0.04, 0], ArrowUp: [0, -0.04], ArrowDown: [0, 0.04] }[e.key];
+    if (d) { e.preventDefault(); const p = noiseDraft(), c = (v) => Math.max(0.08, Math.min(0.92, v)); noiseMove({ x: c(p.x + d[0]), y: c(p.y + d[1]) }, true); }
+  }
   if (e.target.id === 'verbDraft' && e.key === 'Enter') { e.preventDefault(); A.renameTag(); }
   if (e.target.id === 'draft' && e.key === 'Escape') { if (ui.editTag) A.cancelRename(); else if (ui.editPlace) A.cancelPlace(); else A.cancelCreate(); }
 });

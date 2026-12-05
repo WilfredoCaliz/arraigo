@@ -47,6 +47,7 @@ En el paso 2, toca **Sonido de la sesión** para elegir qué acompaña tu sesió
 
 - **Sonar durante la sesión:** interruptor general. Encendido, el sonido empieza al plantar y se desvanece al terminar, al rendirte o al cancelar. Apagado, la sesión transcurre en silencio.
 - **Tono de fondo:** uno a la vez o ninguno, entre 174, 396, 417, 528, 639, 741 y 852 Hz. Es una opción estética: no hay evidencia científica sólida de que cada frecuencia tenga efectos propios, así que la app no les atribuye beneficios.
+- **Ruido de fondo:** toca la tarjeta y se abre **Sintonizar ruido**, un pad con ocho ruidos de color: marrón, rosa, blanco, gris, azul, violeta, profundo y verde. La posición del aro decide la mezcla (por ejemplo «Marrón 50 % · Rosa 50 %») y el centro es silencio. Mientras arrastras suena en vivo; **Aplicar** lo guarda y la ✕ vuelve a lo que tenías. También se mueve con las flechas y VoiceOver anuncia el ruido. Los ocho tienen el mismo volumen percibido (medido con ponderación A), así que cambiar de color no da saltos. Suena junto al tono y la naturaleza, y cada sesión guarda en el historial qué ruido usaste.
 - **Naturaleza:** lluvia, viento, olas, fuego, tormenta y arroyo. Combina hasta **3 a la vez**.
 - **Volumen de la mezcla** y **Escuchar** para oír una muestra antes de plantar.
 - Con la **pausa de 5 min**, el sonido también descansa y vuelve cuando la sesión sigue.
