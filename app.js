@@ -260,10 +260,6 @@ function screenC2() {
     <div class="row muted" style="justify-content:space-between;font-size:12px"><span>10 min</span><span>Pasos de 5 min</span><span>120 min</span></div>
   </div>
   <div class="col" style="gap:8px">
-    <div class="label">Especie</div>
-    <div class="grid4">${Object.keys(AR.SPECIES).map((s) => `<button class="sp ${cfg.sp === s ? 'on' : ''}" data-act="pickSp" data-arg="${esc(s)}" aria-pressed="${cfg.sp === s}"><span class="dot" style="background:${AR.SPECIES[s]}"></span>${esc(s)}</button>`).join('')}</div>
-  </div>
-  <div class="col" style="gap:8px">
     <div class="row" style="justify-content:space-between"><span class="label">Lugar</span><span class="ctx">${I.pin}${esc(c.ap.label)}</span></div>
     ${ui.creatingPlace ? createRow('savePlace', 'Nombre del nuevo lugar', 'Ej.: Casa de mamá') : showNew ? `
       <div class="card dashed"><div class="col" style="gap:2px"><span style="font-size:14px;font-weight:600">Lugar nuevo detectado</span><span class="muted">Aún no tiene nombre ni historial.</span></div><button class="btn" data-act="startCreatePlace">+ Crear lugar aquí</button></div>
@@ -721,9 +717,16 @@ function screenForest() {
   const h = hist(), now = new Date();
   const ph = h.filter((x) => inPeriod(x.at, ui.per, now)), base = AR.seed() ? AR.BASE.periods[ui.per] : [0, 0, 0];
   const v = base[0] + ph.filter((x) => x.ok).length, s = base[1] + ph.filter((x) => !x.ok).length, min = base[2] + ph.filter((x) => x.ok).reduce((a, x) => a + x.sel.dur, 0);
-  const total = 72, nd = v + s ? Math.round(total * s / (v + s)) : 0, nv = v + s ? total - nd : 0;
+  // Bosque: 1 casilla = 1 sesión, solo árboles vivos (círculo) y secos (cuadrado); sin semillas ni casillas vacías.
+  // Con más de 72 sesiones, cada árbol vale N sesiones y la leyenda lo dice. Sin datos de ejemplo, en orden de llegada.
+  const MAXC = 72, n = v + s, N = n > MAXC ? Math.ceil(n / MAXC) : 1, tv = Math.round(v / N), td = Math.min(MAXC - tv, Math.round(s / N));
+  let seq = [];
+  if (N === 1 && !AR.seed()) seq = ph.slice().sort((a, b) => a.at - b.at).map((x) => (x.ok ? 'a' : 'd'));
+  else { let ka = 0, kd = 0; for (let i = 0; i < tv + td; i++) { if (kd < td && (ka >= tv || (kd + 1) / td <= (ka + 1) / tv)) { seq.push('d'); kd++; } else { seq.push('a'); ka++; } } }
   let cells = '';
-  for (let i = 0; i < total; i++) { const k = (i * 37) % total; const dead = k < nd, alive = !dead && k < nd + nv; cells += `<i><b style="width:${dead ? 10 : alive ? 14 + ((i * 7) % 3) * 2 : 6}px;height:${dead ? 10 : alive ? 14 + ((i * 7) % 3) * 2 : 6}px;${dead ? 'border-radius:2px;' : ''}background:${dead ? '#8C6B4F' : alive ? (i % 3 ? '#7DDB8B' : i % 5 ? '#5FB870' : '#F2C94C') : '#2B4235'}"></b></i>`; }
+  seq.forEach((t, i) => { const dead = t === 'd', sz = dead ? 10 : 14 + ((i * 7) % 3) * 2; cells += `<i><b style="width:${sz}px;height:${sz}px;${dead ? 'border-radius:2px;' : ''}background:${dead ? '#8C6B4F' : i % 3 ? '#7DDB8B' : i % 5 ? '#5FB870' : '#F2C94C'}"></b></i>`; });
+  const sw = (c, r, z) => `<span aria-hidden="true" style="display:inline-block;width:${z}px;height:${z}px;border-radius:${r};background:${c};margin-right:6px;vertical-align:middle"></span>`;
+  const legend = n ? `<div class="muted forest-leg"><span>${sw('#7DDB8B', '50%', 12)}${tv} ${tv === 1 ? 'vivo' : 'vivos'}</span><span>${sw('#8C6B4F', '2px', 10)}${td} ${td === 1 ? 'seco' : 'secos'}</span><span class="forest-scale">${N === 1 ? '1 árbol = 1 sesión' : `1 árbol = ${N} sesiones (${n.toLocaleString('es-CO')} en el período)`}</span></div>` : '';
   const PAR = { Etiqueta: 'tag', 'Duración': 'dur', Lugar: 'place', Hora: 'hour' }, k = PAR[ui.par];
   const keys = k === 'tag' ? allTags() : k === 'dur' ? AR.DUR.keys : k === 'place' ? placeNames() : AR.HOURS;
   const lab = (x) => (k === 'dur' ? AR.DUR.label[x] : x);
@@ -737,7 +740,8 @@ function screenForest() {
   return `<section class="screen">
   <h1 class="h1" style="padding-top:4px">Bosque y estadísticas</h1>
   <div class="tabs">${['Día', 'Mes', 'Año'].map((p) => `<button class="tab ${ui.per === p ? 'on' : ''}" data-act="per" data-arg="${p}" aria-pressed="${ui.per === p}">${p}</button>`).join('')}</div>
-  <div class="forest" role="img" aria-label="Bosque: ${v} árboles vivos y ${s} secos">${cells}</div>
+  <div class="forest" role="img" aria-label="Bosque: ${v} ${v === 1 ? 'sesión completada' : 'sesiones completadas'} y ${s} ${s === 1 ? 'abandonada' : 'abandonadas'}${N > 1 ? `; cada árbol representa ${N} sesiones` : ''}">${cells || '<span class="forest-empty">Aún no hay árboles en este período</span>'}</div>
+  ${legend}
   <div class="tiles"><div class="tile"><b style="color:var(--ok)">${v.toLocaleString('es-CO')}</b><span>vivos</span></div><div class="tile"><b style="color:var(--ko)">${s}</b><span>secos</span></div><div class="tile"><b>${pc(v + s ? Math.round(100 * v / (v + s)) : 0)}</b><span>éxito</span></div><div class="tile"><b>${ui.per === 'Año' ? Math.floor(min / 60).toLocaleString('es-CO') + '\u00A0h' : hm(min)}</b><span>enfoque</span></div></div>
   ${votesSection(ph)}
   <div class="col" style="gap:4px"><h2 class="h2" style="font-size:20px">Grafo de Markov por parámetro</h2><div class="muted" style="font-size:13px">Elige parámetro y valor · mismo modelo del pronóstico</div></div>
@@ -1835,7 +1839,6 @@ const A = {
     render();
   },
   useGps: () => { saveCfg({ placeAuto: true }); locate(true); render(); },
-  pickSp: (s) => { saveCfg({ sp: s }); render(); },
   applyFix: () => { const c = context(); applyAdvice(advice(c.sel, c.from, c.h)); render(); },
   plant: () => plant(),
   visSkip: () => { expPatch({ vis: 'skip' }); plant(); },
