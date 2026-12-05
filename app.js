@@ -233,7 +233,7 @@ function screenC1() {
    El paso 2 queda a un toque en «Cambiar ajustes». La primera vez, o en un lugar nuevo sin nombre, se sigue por el paso 2.
    Las condiciones de un experimento se respetan igual: plant() lleva a la visualización o al plan si hacen falta. */
 function quickPlant(c) {
-  if (c.first || !c.tag || !c.ap.place || ui.creatingTag) return `<button class="btn big cta" data-act="go" data-arg="c2">Continuar</button>`;
+  if (c.first || !c.tag || !c.ap.place || ui.creatingTag) return `<button class="btn big cta" data-act="go" data-arg="c2">Elegir duración y lugar</button>`;
   const x = expFor(c.tag), v = x && expPending(x), vis = v && v.cond === 'vis' && !v.vis;
   const aria = `${vis ? 'Visualizar y plantar' : 'Plantar'}: ${c.tag}, ${cfg.dur} minutos, en ${c.placeName}`;
   return `<div class="col cta" style="gap:4px">
@@ -441,7 +441,7 @@ function screenWin() {
     <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${rows.map(([a, b, c]) => `<span style="color:var(--tx2)">${arw(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ok);font-weight:600">${ARW} ${c}</span>`).join('')}</div>
   </div>
   <div class="muted" style="text-align:center">${esc(sel.placeName)} · ${esc(d.r.startTime || '')} · ${esc(sel.sp || '')}${entry.paused ? ' · con pausa' : ''}</div>
-  <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" data-act="go" data-arg="law">Continuar</button></div>
+  <div class="col cta" style="gap:10px"><button class="btn big" data-act="go" data-arg="law">Ver la ley que te arraiga</button><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button></div>
 </section>`;
 }
 function screenLose() {

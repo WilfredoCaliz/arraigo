@@ -31,9 +31,9 @@ const base = { 'arraigo.settings': { seed: false }, 'arraigo.cfg': { tag: 'Estud
   ok(/Leyendo · Biblioteca/.test(w.document.querySelector('.plantq').textContent), 'el botón sigue la etiqueta elegida');
 }
 
-// 4 sin historial: se mantiene «Continuar» hacia el paso 2
+// 4 sin historial: «Elegir duración y lugar» lleva al paso 2
 { const w = boot({ ...base, 'arraigo.hist': [] , 'arraigo.cfg': { customTags: [], placeAuto: false, place: 'Biblioteca' } });
-  ok(!w.document.querySelector('.plantq') && !!w.document.querySelector('[data-act=go][data-arg=c2]'), 'la primera vez sigue «Continuar»');
+  ok(!w.document.querySelector('.plantq') && !!w.document.querySelector('[data-act=go][data-arg=c2]'), 'la primera vez: «Elegir duración y lugar» al paso 2');
 }
 
 // 5 mientras se crea una etiqueta, no se ofrece plantar
