@@ -738,7 +738,7 @@ function screenForest() {
   const v = base[0] + ph.filter((x) => x.ok).length, s = base[1] + ph.filter((x) => !x.ok).length, min = base[2] + ph.filter((x) => x.ok).reduce((a, x) => a + x.sel.dur, 0);
   const total = 72, nd = v + s ? Math.round(total * s / (v + s)) : 0, nv = v + s ? total - nd : 0;
   let cells = '';
-  for (let i = 0; i < total; i++) { const k = (i * 37) % total; const dead = k < nd, alive = !dead && k < nd + nv; cells += `<i><b style="width:${dead ? 10 : alive ? 14 + ((i * 7) % 3) * 2 : 6}px;height:${dead ? 10 : alive ? 14 + ((i * 7) % 3) * 2 : 6}px;background:${dead ? '#8C6B4F' : alive ? (i % 3 ? '#7DDB8B' : i % 5 ? '#5FB870' : '#F2C94C') : '#2B4235'}"></b></i>`; }
+  for (let i = 0; i < total; i++) { const k = (i * 37) % total; const dead = k < nd, alive = !dead && k < nd + nv; cells += `<i><b style="width:${dead ? 10 : alive ? 14 + ((i * 7) % 3) * 2 : 6}px;height:${dead ? 10 : alive ? 14 + ((i * 7) % 3) * 2 : 6}px;${dead ? 'border-radius:2px;' : ''}background:${dead ? '#8C6B4F' : alive ? (i % 3 ? '#7DDB8B' : i % 5 ? '#5FB870' : '#F2C94C') : '#2B4235'}"></b></i>`; }
   const PAR = { Etiqueta: 'tag', 'Duración': 'dur', Lugar: 'place', Hora: 'hour' }, k = PAR[ui.par];
   const keys = k === 'tag' ? allTags() : k === 'dur' ? AR.DUR.keys : k === 'place' ? placeNames() : AR.HOURS;
   const lab = (x) => (k === 'dur' ? AR.DUR.label[x] : x);
