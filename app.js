@@ -84,6 +84,11 @@ const startState = () => { const last = read(K.last, null); if (!last) return 'R
 /* ───────── Utilidades de interfaz ───────── */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const I = {
+  tPlant: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V11"/><path d="M12 11c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 14c0-3-2-5-6-5 0 3 2 5 6 5z"/></svg>',
+  tForest: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20v-4M17 20v-6"/><path d="M7 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/><path d="M17 14l-4-6h8z"/></svg>',
+  tMe: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>',
+  chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9FB5A7" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  chevS: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9FB5A7" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h16"/></svg>',
   back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
   clock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7DDB8B" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
@@ -185,18 +190,16 @@ function screenC1() {
   const color = AR.SPECIES[cfg.sp] || '#7DDB8B';
   return `<section class="screen">
   <div class="row" style="position:relative">
-    <button class="iconbtn" data-act="menu" aria-label="Menú" aria-expanded="${ui.menu}">${I.menu}</button>
+    <span class="brand">Arraigo</span>
     <div class="grow"></div>
-    <div class="pill">${I.clock}${hm(tot.focusMin)}</div>
-    <div class="pill" aria-label="${tot.votesToday} ${tot.votesToday === 1 ? 'voto' : 'votos'} hoy">${I.vote}${tot.votesToday} ${tot.votesToday === 1 ? 'voto' : 'votos'} hoy</div>
-    <div class="avatar" role="img" aria-label="Perfil">W</div>
-    ${ui.menu ? menuHtml() : ''}
+    <span class="stat" aria-label="${hm(tot.focusMin)} de enfoque hoy">${I.clock}${hm(tot.focusMin)} hoy</span>
+    <button class="pill tap" data-act="todayVotes" aria-label="${tot.votesToday} ${tot.votesToday === 1 ? 'voto' : 'votos'} hoy. Ver tus votos">${I.vote}${tot.votesToday} ${tot.votesToday === 1 ? 'voto' : 'votos'} hoy${I.chevS}</button>
   </div>
   ${geoBanner()}
   ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
   ${!standalone && !settings.installHidden ? `<div class="banner">${I.share}<div class="grow">Instala Arraigo: en Safari toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>.</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideInstall" aria-label="Cerrar aviso">×</button></div>` : ''}
   <div class="col" style="gap:4px">
-    <div class="eyebrow">Arraigo · Configurar sesión · 1 de 2</div>
+    <div class="eyebrow">Configurar sesión · 1 de 2</div>
     <h1 class="h1">Tú decides quién eres</h1>
     <div style="font-size:15px;color:var(--tx2)">${identity(c.tag)}</div>
   </div>
@@ -236,24 +239,6 @@ function quickPlant(c) {
   return `<div class="col cta" style="gap:4px">
     <button class="btn big plantq" data-act="plant" aria-label="${esc(aria)}"><span>${vis ? 'Visualizar y plantar' : 'Plantar'} · ${cfg.dur} min</span><small>${esc(c.tag)} · ${esc(c.placeName)}</small></button>
     <button class="btn link" data-act="go" data-arg="c2">Cambiar ajustes</button>
-  </div>`;
-}
-
-function menuHtml() {
-  return `<div class="menu" role="menu">
-    <button data-act="go" data-arg="forest" role="menuitem">Bosque y estadísticas</button>
-    <button data-act="go" data-arg="tags" role="menuitem">Editar etiquetas</button>
-    <button data-act="go" data-arg="places" role="menuitem">Lugares</button>
-    <button data-act="go" data-arg="journal" role="menuitem">Bitácora de leyes</button>
-    <button data-act="go" data-arg="exps" role="menuitem">Experimentos${exps().some((x) => x.status === 'active') ? ': ' + exps().filter((x) => x.status === 'active').length + ' en curso' : ''}</button>
-    <button data-act="go" data-arg="remind" role="menuitem">Recordatorios en el Calendario</button>
-    <button data-act="importForest" role="menuitem">Importar historial de Forest (CSV)…</button>
-    <button data-act="go" data-arg="sync" role="menuitem">Sincronizar con Google Drive: ${syncCfg() ? (syncCfg().lastError ? 'con error' : 'activa') : 'desactivada'}</button>
-    <button data-act="exportBackup" role="menuitem">Exportar copia de seguridad</button>
-    <button data-act="importBackup" role="menuitem">Restaurar una copia…</button>
-    <button data-act="toggleSeed" role="menuitem">Datos de ejemplo: ${settings.seed ? 'activados' : 'desactivados'}</button>
-    ${ui.confirmClear ? `<button data-act="clearHist" role="menuitem" style="color:var(--ko)">Confirmar: borrar mi historial</button>` : `<button data-act="askClear" role="menuitem">Borrar mi historial…</button>`}
-    <button data-act="relocate" role="menuitem">Volver a detectar ubicación</button>
   </div>`;
 }
 
@@ -721,7 +706,7 @@ function screenLaw() {
 function screenJournal() {
   const list = [...lawStore().journal].sort((a, b) => b.at - a.at);
   return `<section class="screen">
-  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Bitácora de leyes</h1></div>
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="yo" aria-label="Volver a Yo">${I.back}</button><h1 class="h2">Bitácora de leyes</h1></div>
   <div class="muted" style="font-size:13px">Las leyes que guardaste al terminar tus sesiones, con la acción que elegiste.</div>
   ${list.length ? list.map((j) => { const law = LEYES.byN(j.n); return `<div class="card" style="gap:8px">
     <div class="row" style="justify-content:space-between;gap:8px"><span class="muted">${esc(new Date(j.at).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }))} · ${esc(j.tag || 'Sin etiqueta')}</span><button class="btn link" style="min-height:36px;padding:0 4px" data-act="dropLaw" data-arg="${j.at}" aria-label="Quitar la ley ${law.n} de la bitácora">Quitar</button></div>
@@ -750,7 +735,7 @@ function screenForest() {
   keys.forEach((x) => { const a = pr(x, 'E'), b = pr(x, 'F'); if (a != null && (best == null || a > pr(best, 'E'))) best = x; if (b != null && (worst == null || b < pr(worst, 'F'))) worst = x; });
   const T = (x, y, a, c, txt) => `<text x="${x}" y="${y}" text-anchor="${a}" fill="${c}" font-size="13" font-weight="600" font-family="Inter">${txt}</text>`;
   return `<section class="screen">
-  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Bosque y estadísticas</h1></div>
+  <h1 class="h1" style="padding-top:4px">Bosque y estadísticas</h1>
   <div class="tabs">${['Día', 'Mes', 'Año'].map((p) => `<button class="tab ${ui.per === p ? 'on' : ''}" data-act="per" data-arg="${p}" aria-pressed="${ui.per === p}">${p}</button>`).join('')}</div>
   <div class="forest" role="img" aria-label="Bosque: ${v} árboles vivos y ${s} secos">${cells}</div>
   <div class="tiles"><div class="tile"><b style="color:var(--ok)">${v.toLocaleString('es-CO')}</b><span>vivos</span></div><div class="tile"><b style="color:var(--ko)">${s}</b><span>secos</span></div><div class="tile"><b>${pc(v + s ? Math.round(100 * v / (v + s)) : 0)}</b><span>éxito</span></div><div class="tile"><b>${ui.per === 'Año' ? Math.floor(min / 60).toLocaleString('es-CO') + '\u00A0h' : hm(min)}</b><span>enfoque</span></div></div>
@@ -830,9 +815,53 @@ function votesSection(ph) {
     </div>
     <div class="card" style="gap:8px"><span class="label">Lo que notaste al terminar</span>${feels.length ? `<div class="row" style="flex-wrap:wrap;gap:6px">${feels.map((f) => `<span class="pill" style="background:var(--s2);font-size:13px">${esc(f)} <b style="color:var(--ok);font-variant-numeric:tabular-nums">${fc[f]}</b></span>`).join('')}</div>` : '<div class="muted">Al terminar una sesión puedes anotar qué notas en el cuerpo. Aquí verás lo que más se repite.</div>'}</div>`
     : `<div class="card dashed"><div class="muted" style="font-size:13px">Aún no hay votos ${ui.per === 'Día' ? 'hoy' : 'en este periodo'}. Cada sesión que completes, o que importes de Forest, suma uno.${AR.seed() ? ' Los datos de ejemplo no cuentan como votos.' : ''}</div></div>`}
-    ${ui.editingDecl ? `<div class="card dashed" style="gap:10px"><label class="label" for="decl">Tu declaración</label><textarea class="input" id="decl" rows="3" maxlength="280" placeholder="Soy una persona que…">${esc(ui.declDraft)}</textarea><div class="grid2"><button class="btn ghost" data-act="cancelDecl">Cancelar</button><button class="btn" data-act="saveDecl">Guardar</button></div></div>`
-    : `<div class="card dashed" style="flex-direction:row;align-items:center;gap:12px"><div class="col grow" style="gap:2px;min-width:0"><span class="label">Tu declaración</span><span style="font-size:14px;color:var(--tx2);line-height:1.4;overflow-wrap:anywhere;white-space:pre-line">${decl ? esc(decl) : 'Soy una persona que… (la escribes tú)'}</span></div><button class="btn ghost" style="flex-shrink:0" data-act="editDecl">${decl ? 'Editar' : 'Escribir'}</button></div>`}
+    ${declBlock()}
   </section>`;
+}
+
+function declBlock() {
+  const decl = settings.declaration || '';
+  return ui.editingDecl ? `<div class="card dashed" style="gap:10px"><label class="label" for="decl">Tu declaración</label><textarea class="input" id="decl" rows="3" maxlength="280" placeholder="Soy una persona que…">${esc(ui.declDraft)}</textarea><div class="grid2"><button class="btn ghost" data-act="cancelDecl">Cancelar</button><button class="btn" data-act="saveDecl">Guardar</button></div></div>`
+    : `<div class="card dashed" style="flex-direction:row;align-items:center;gap:12px"><div class="col grow" style="gap:2px;min-width:0"><span class="label">Tu declaración</span><span style="font-size:14px;color:var(--tx2);line-height:1.4;overflow-wrap:anywhere;white-space:pre-line">${decl ? esc(decl) : 'Soy una persona que… (la escribes tú)'}</span></div><button class="btn ghost" style="flex-shrink:0" data-act="editDecl">${decl ? 'Editar' : 'Escribir'}</button></div>`;
+}
+
+/* ───────── Yo: quién eres, tu práctica y tus datos ───────── */
+const navRow = (act, arg, title, sub, badge) => `<button class="navrow" data-act="${act}"${arg ? ` data-arg="${arg}"` : ''}><span class="col grow" style="gap:1px;min-width:0"><span class="t">${title}</span><span class="s">${sub}</span></span>${badge ? `<span class="pill ok-outline">${badge}</span>` : ''}${I.chev}</button>`;
+const navGroup = (label, rows) => `<div class="col" style="gap:6px"><span class="eyebrow" style="padding-left:4px">${label}</span><div class="navgroup">${rows.join('')}</div></div>`;
+function screenYo() {
+  const active = exps().filter((x) => x.status === 'active').length, s = syncCfg();
+  return `<section class="screen">
+  <h1 class="h1" style="padding-top:4px">Yo</h1>
+  ${declBlock()}
+  ${navGroup('Quién eres', [navRow('go', 'tags', 'Etiquetas', 'Tus identidades'), navRow('go', 'places', 'Lugares', 'Ubicación por GPS')])}
+  ${navGroup('Tu práctica', [navRow('go', 'journal', 'Bitácora de leyes', 'Las leyes que guardaste'), navRow('go', 'exps', 'Experimentos', 'Pon a prueba una idea', active ? active + ' en curso' : ''), navRow('go', 'remind', 'Recordatorios', 'En tu Calendario')])}
+  ${navGroup('Tus datos', [navRow('go', 'datos', 'Datos y copias', 'Google Drive: ' + (s ? (s.lastError ? 'con error' : 'activa') : 'desactivada') + ' · Forest · copias')])}
+</section>`;
+}
+function screenDatos() {
+  const s = syncCfg();
+  const act = (a, title, sub) => `<button class="navrow" data-act="${a}"><span class="col grow" style="gap:1px;min-width:0"><span class="t">${title}</span><span class="s">${sub}</span></span></button>`;
+  return `<section class="screen">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="yo" aria-label="Volver a Yo">${I.back}</button><h1 class="h2">Datos y copias</h1></div>
+  <div class="navgroup">${navRow('go', 'sync', 'Google Drive', s ? (s.lastError ? 'Sincronización con error' : 'Sincronización activa') : 'Sincronización desactivada')}</div>
+  <div class="navgroup">${act('importForest', 'Importar historial de Forest', 'Archivo CSV de Forest')}${act('exportBackup', 'Exportar copia de seguridad', 'Guarda todo en un archivo')}${act('importBackup', 'Restaurar una copia', 'Reemplaza lo de este teléfono')}</div>
+  <div class="card" style="flex-direction:row;align-items:center;gap:12px;border-radius:18px"><div class="col grow" style="gap:2px"><span style="font-size:15px;font-weight:500">Datos de ejemplo</span><span class="muted" style="font-size:13px">Un bosque de muestra mientras empiezas. No cuentan como votos.</span></div><button class="switch ${settings.seed ? 'on' : ''}" data-act="toggleSeed" role="switch" aria-checked="${!!settings.seed}" aria-label="Datos de ejemplo"><span></span></button></div>
+  <div class="card warn" style="margin-top:auto;gap:8px;border-radius:18px">
+    <span class="eyebrow" style="color:var(--ko)">Zona de riesgo</span>
+    <span style="font-size:13px;color:#F5D9CF;line-height:1.45">Borra todas tus sesiones de este teléfono. No se puede deshacer; exporta una copia antes.</span>
+    ${ui.confirmClear ? `<div class="grid2"><button class="btn ghost" data-act="cancelClear">Cancelar</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="clearHist">Sí, borrar todo</button></div>` : `<button class="btn danger" data-act="askClear">Borrar mi historial…</button>`}
+  </div>
+</section>`;
+}
+
+/* ───────── Barra de pestañas ─────────
+   Plantar · Bosque · Yo, abajo, en la zona del pulgar. No aparece durante la sesión, en sus resultados ni en el paso 2. */
+const TAB_OF = { c1: 'c1', forest: 'forest', yo: 'yo', datos: 'yo', tags: 'yo', places: 'yo', journal: 'yo', exps: 'yo', remind: 'yo', sync: 'yo' };
+function tabBar() {
+  const cur = TAB_OF[ui.screen];
+  if (!cur) return '';
+  const t = (to, icon, label) => `<button class="tabbtn ${cur === to ? 'on' : ''}" data-act="go" data-arg="${to}"${cur === to ? ' aria-current="page"' : ''}>${icon}<span>${label}</span></button>`;
+  return `<nav class="tabbar" aria-label="Secciones">${t('c1', I.tPlant, 'Plantar')}${t('forest', I.tForest, 'Bosque')}${t('yo', I.tMe, 'Yo')}</nav>`;
 }
 
 /* ───────── Render y navegación ───────── */
@@ -860,7 +889,7 @@ function screenTags() {
     return `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="col grow" style="gap:2px;min-width:0"><span style="font-size:15px;overflow-wrap:anywhere">${esc(t)}</span><span class="muted">${AR.verbOf(t) ? 'Se lee: alguien que ' + esc(AR.verbOf(t)) + ' · ' : ''}${n[t] === 1 ? '1 sesión' : n[t].toLocaleString('es-CO') + ' sesiones'}</span></div><button class="btn ghost" data-act="editTag" data-arg="${esc(t)}" aria-label="Editar ${esc(t)}">Editar</button></div>`;
   };
   return `<section class="screen">
-  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Editar etiquetas</h1></div>
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="yo" aria-label="Volver a Yo">${I.back}</button><h1 class="h2">Editar etiquetas</h1></div>
   ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
   <div class="muted" style="font-size:13px">Al cambiar el nombre, se corrige en todas tus sesiones; así, la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, las dos se fusionan.</div>
   <div class="col">${list.length ? list.map(row).join('') : '<div class="muted">Aún no tienes etiquetas propias ni sesiones registradas.</div>'}</div>
@@ -906,10 +935,10 @@ function screenPlaces() {
     </div>`;
   };
   return `<section class="screen">
-  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Lugares</h1></div>
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="yo" aria-label="Volver a Yo">${I.back}</button><h1 class="h2">Lugares</h1></div>
   ${ui.notice ? `<div class="banner" role="status"><div class="grow">${ui.notice}</div><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="hideNotice" aria-label="Cerrar aviso">×</button></div>` : ''}
   <div class="muted" style="font-size:13px;line-height:1.5">Arraigo reconoce cada lugar por GPS en un radio de ${RADIUS}\u00A0m. «Fijar aquí» guarda tu ubicación actual para ese lugar; «Quitar ubicación» hace que deje de reconocerse solo.</div>
-  <div class="muted">${gpsLine}</div>
+  <div class="row" style="gap:10px"><div class="muted grow">${gpsLine}</div><button class="btn ghost" style="flex-shrink:0" data-act="relocate">Volver a detectar</button></div>
   <div class="col">${places.length ? places.map(row).join('') : '<div class="muted">Aún no tienes lugares. Créalos en el paso 2 de «Configurar sesión».</div>'}</div>
 </section>`;
 }
@@ -1017,7 +1046,7 @@ function screenSync() {
     : s.lastError ? `<span style="color:var(--ko)">${esc(s.lastError)}</span>`
     : s.lastAt ? `Última sincronización: ${fmtWhen(s.lastAt)}${s.lastAdded || s.lastUpdated ? ` · ${(s.lastAdded || 0).toLocaleString('es-CO')} nuevas, ${(s.lastUpdated || 0).toLocaleString('es-CO')} actualizadas` : ''}.` : 'Aún no se ha enviado nada.';
   return `<section class="screen">
-  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Sincronizar con Google Drive</h1></div>
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="datos" aria-label="Volver a Datos y copias">${I.back}</button><h1 class="h2">Sincronizar con Google Drive</h1></div>
   <div class="muted" style="font-size:13px;line-height:1.5">Arraigo envía cada sesión (las tuyas y las importadas de Forest) a tu hoja «Arraigo — historial de sesiones» en Google Drive. Así queda un respaldo y Claude puede leerla en tus revisiones mensuales. Sin internet, las sesiones esperan y se envían al volver la conexión. Si cambias una etiqueta, el chequeo o el motivo, la fila se actualiza.</div>
   ${s ? `<div class="card" style="gap:10px">
       <div class="row" style="gap:8px"><span class="dot" style="background:${s.lastError ? 'var(--ko)' : '#7DDB8B'}"></span><strong style="font-size:15px">${s.lastError ? 'Conectada, con error' : 'Conectada'}</strong></div>
@@ -1264,7 +1293,7 @@ function screenRemind() {
     </div>` : ''}
   </div>`).join('');
   return `<section class="screen" style="gap:14px">
-  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Recordatorios en el Calendario</h1></div>
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="yo" aria-label="Volver a Yo">${I.back}</button><h1 class="h2">Recordatorios en el Calendario</h1></div>
   <div class="muted" style="font-size:13px;line-height:1.5">Un evento semanal por etiqueta, con alarma. El Calendario del iPhone te avisa aunque Arraigo esté cerrada y sin internet. ${custom ? 'Estos son tus ajustes.' : 'Propuesta a partir de tu historial: ajústala antes de descargar.'}</div>
   ${rows}
   <label class="row" style="justify-content:space-between;gap:12px"><span class="label">Alarma</span><select class="input" id="remAlarm" style="flex:0 1 200px;border-radius:14px">${REM_ALARMS.map(([v, t]) => `<option value="${v}"${v === alarm ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -1412,7 +1441,7 @@ function expBlock(x) {
 function screenExps() {
   const list = exps(), act = list.filter((x) => x.status === 'active'), done = list.filter((x) => x.status !== 'active').sort((a, b) => b.closedAt - a.closedAt);
   return `<section class="screen" style="gap:14px">
-  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Experimentos</h1></div>
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="yo" aria-label="Volver a Yo">${I.back}</button><h1 class="h2">Experimentos</h1></div>
   <div class="muted" style="font-size:13px;line-height:1.5">Pon a prueba una idea con tus propias sesiones. Arraigo asigna la condición y la registra en cada sesión de la etiqueta; tú solo plantas.</div>
   ${ui.expForm ? expFormHtml() : '<button class="btn big" data-act="expNew">+ Nuevo experimento</button>'}
   ${act.map(expBlock).join('')}
@@ -1421,7 +1450,7 @@ function screenExps() {
 </section>`;
 }
 
-const SCREENS = { exps: screenExps, vis: screenVis, remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
+const SCREENS = { yo: screenYo, datos: screenDatos, exps: screenExps, vis: screenVis, remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
 const app = document.getElementById('app');
 
 /* ───────── Anuncios para VoiceOver ─────────
@@ -1453,7 +1482,8 @@ function render() {
   const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
   // Si el foco estaba en un control con nombre (la duración, el volumen…), vuelve a él tras redibujar: así VoiceOver no salta al inicio.
   const ae = document.activeElement, focId = ae && ae.id && app.contains(ae) && ae.id !== 'draft' && ae.id !== 'decl' ? ae.id : null;
-  app.innerHTML = (storageFail ? `<div class="storefail" role="alert"><div class="grow">No pude guardar en este teléfono: el almacenamiento puede estar lleno. Exporta una copia de seguridad desde el menú para no perder tus sesiones.</div><button class="iconbtn" data-act="hideStorage" aria-label="Cerrar aviso">×</button></div>` : '') + SCREENS[ui.screen]();
+  app.innerHTML = (storageFail ? `<div class="storefail" role="alert"><div class="grow">No pude guardar en este teléfono: el almacenamiento puede estar lleno. Exporta una copia de seguridad desde el menú para no perder tus sesiones.</div><button class="iconbtn" data-act="hideStorage" aria-label="Cerrar aviso">×</button></div>` : '') + SCREENS[ui.screen]() + tabBar();
+  document.body.classList.toggle('has-tabbar', !!TAB_OF[ui.screen]);
   if (ui._lastScreen !== ui.screen) window.scrollTo(0, 0); else window.scrollTo(0, keepScroll);
   ui._lastScreen = ui.screen;
   const d = document.getElementById('draft');
@@ -1810,6 +1840,8 @@ const A = {
       syncNow(true);
     } catch (e) { ui.syncBusy = false; ui.syncError = 'No pude conectar: ' + (e.message || e); render(); }
   },
+  todayVotes: () => { ui.per = 'Día'; ui.scrollTo = 'votos'; go('forest'); },
+  cancelClear: () => { ui.confirmClear = false; render(); },
   seeVotes: () => { ui.per = 'Mes'; ui.scrollTo = 'votos'; go('forest'); },
   pickFeel: (f) => {
     const r = read(K.result, null); if (!r) return;

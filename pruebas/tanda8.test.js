@@ -31,8 +31,8 @@ for (let k = 1; k <= 60; k++) {
   ok(P0.length === 1 && P0[0].on && P0[0].days.join() === '0,1,2,3,4' && P0[0].time === '07:00', 'sin historial: lunes a viernes 07:00');
 
   // Pantalla y menú
-  w.E("ui.menu = true; render()");
-  ok(!!w.document.querySelector('[data-act=go][data-arg=remind]'), 'entrada en el menú');
+  w.E("go('yo')");
+  ok(!!w.document.querySelector('[data-act=go][data-arg=remind]'), 'entrada en «Yo»');
   w.E("go('remind')");
   ok(/Recordatorios en el Calendario/.test(w.text()) && /Propuesta a partir de tu historial/.test(w.text()) && w.document.querySelectorAll('[data-act=remToggle]').length === P.length, 'pantalla con la propuesta');
 

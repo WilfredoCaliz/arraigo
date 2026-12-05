@@ -16,6 +16,7 @@ Después de la primera apertura, la interfaz queda guardada en el teléfono y ab
 
 - **Configurar sesión (1 y 2):** etiqueta, duración (10–120 min), especie, lugar por GPS real (radio de 150 m; si el GPS tiene un margen mayor, la app avisa «ubicación imprecisa» y no asigna lugar) y hora de inicio automática. Franjas: Madrugada 0:00–4:59, Mañana 5:00–11:59, Tarde 12:00–17:59 y Noche 18:00–23:59.
 - **Plantar con un toque:** con historial, el paso 1 muestra «Plantar · 60 min» con tu etiqueta y lugar, y planta con tu última duración, especie, lugar y sonido. «Cambiar ajustes» abre el paso 2. La primera vez, mientras creas una etiqueta o en un lugar nuevo sin nombre, sigue el botón «Continuar». Si un experimento pide un plan «Si–entonces», el toque te lleva al paso 2 para escribirlo; si pide visualizar, abre la visualización.
+- **Navegación:** una barra abajo con tres pestañas: **Plantar**, **Bosque** y **Yo**. «Yo» reúne tu declaración, Etiquetas, Lugares, Bitácora de leyes, Experimentos, Recordatorios y «Datos y copias» (Google Drive, Forest, copias de seguridad, datos de ejemplo y, aparte, borrar el historial). En el paso 1, «N votos hoy ›» abre tus votos del día. La barra no aparece en el paso 2, durante la sesión ni en sus resultados. «Volver a detectar» la ubicación está en Lugares.
 - **Pronóstico de Markov:** estados E (éxito), F (abandono) y R (más de 24 h sin sesiones), con el historial por etiqueta, duración, lugar y hora. Lugar y hora pesan 0,7 porque están relacionados.
 - **Sugerencias:** solo cambian la duración o el lugar, nunca la etiqueta: quien decides ser no se negocia. Un cambio de duración se aplica con botón. Un cambio de lugar tiene botón solo si el GPS confirma que estás en ese lugar (y entonces el lugar vuelve a automático); si no, aparece como dato («En Biblioteca tu pronóstico sería 75 %») y el botón aplica solo la duración, con su propio porcentaje. Seguir una sugerencia nunca copia coordenadas a otro lugar.
 - **Plantar:** temporizador basado en la hora real, que sigue contando aunque cierres la app. Tienes 10 s para cancelar sin penalización. Con **Enfoque profundo** activo (interruptor arriba de la pantalla, solo se puede cambiar en los primeros 10 s y la app recuerda tu última elección), si sales de Arraigo más de 10 s el árbol se seca; con Enfoque profundo desactivado puedes usar otras apps sin perderlo (iOS no permite distinguir entre cambiar de app y bloquear la pantalla; la app mantiene la pantalla encendida durante la sesión, lo que en apps de pantalla de inicio exige iOS 18.4 o posterior, y avisa si no lo consigue). **Pausa de 5 min** (interruptor a la derecha de «Rendirme», una por sesión): detiene el reloj y te deja salir de la app sin secar el árbol; al terminar, la sesión sigue sola y, si no has vuelto, cuentan de nuevo los 10 s (la app lo avisa durante la pausa). También puedes quitarla antes, pero se gasta igual. El tiempo en pausa no cuenta como enfoque y la sesión queda marcada en el historial (`paused: true`).
@@ -24,14 +25,14 @@ Después de la primera apertura, la interfaz queda guardada en el teléfono y ab
 - **Sonidos de sesión:** tono de fondo y sonidos de la naturaleza sintetizados en el teléfono, que acompañan la sesión (ver abajo).
 - **Resultados:** cada sesión actualiza tu historial, tus votos y tu matriz de transiciones.
 - **Bosque y estadísticas:** día, mes y año; **Tus votos** por identidad (Arraigo, Forest y sin voto), tu mayoría, votos de regreso, lo que notaste al terminar y tu declaración («Soy una persona que…»); grafo E/F/R por parámetro y matriz global.
-- **La ley que te arraiga:** al terminar una sesión, «Continuar» abre una ley de *El Código del Poder* que refuerza la identidad de la etiqueta («La ley de alguien que estudia»), con su frase, la ley, una acción para tu vida personal o tus negocios y la fuente. Cada etiqueta tiene cuatro leyes (Estudiando, Aprendiendo, Leyendo, Negociando, Entrenando, Construyendo, Reflexionando, Contemplando y Descansando; la etiqueta se reconoce aunque lleve emojis de Forest): primero salen las que no has visto y, cuando ya viste las cuatro, la que menos veces has visto. «Otra ley» pasa a la siguiente del grupo. Si abandonas, sale una ley de regreso (27, 334 o 36). Una sesión sin etiqueta, o con una etiqueta que aún no tiene leyes asignadas, muestra la ley del día del libro. «Guardar en mi bitácora» la guarda con la acción elegida; la ves en Menú → «Bitácora de leyes». Las 365 leyes están en `leyes.js` y funcionan sin internet; los grupos por etiqueta se editan en `LEYES.POOLS`.
+- **La ley que te arraiga:** al terminar una sesión, «Continuar» abre una ley de *El Código del Poder* que refuerza la identidad de la etiqueta («La ley de alguien que estudia»), con su frase, la ley, una acción para tu vida personal o tus negocios y la fuente. Cada etiqueta tiene cuatro leyes (Estudiando, Aprendiendo, Leyendo, Negociando, Entrenando, Construyendo, Reflexionando, Contemplando y Descansando; la etiqueta se reconoce aunque lleve emojis de Forest): primero salen las que no has visto y, cuando ya viste las cuatro, la que menos veces has visto. «Otra ley» pasa a la siguiente del grupo. Si abandonas, sale una ley de regreso (27, 334 o 36). Una sesión sin etiqueta, o con una etiqueta que aún no tiene leyes asignadas, muestra la ley del día del libro. «Guardar en mi bitácora» la guarda con la acción elegida; la ves en Yo → «Bitácora de leyes». Las 365 leyes están en `leyes.js` y funcionan sin internet; los grupos por etiqueta se editan en `LEYES.POOLS`.
 - **Compartir mi día:** en la pantalla de la ley, el botón «Compartir mi día» crea una imagen vertical (1080×1920) con tus votos de hoy por identidad, tus minutos de enfoque y la ley de la etiqueta con más votos, y abre la hoja Compartir del iPhone. No se conecta con ninguna red: tú eliges dónde enviarla. Aparece cuando tienes al menos un voto hoy.
 - **Alerta de lugar recurrente:** con Arraigo abierta en Configurar sesión, si el GPS te ubica en un lugar guardado (con ubicación fijada) aparece «Estás en …» con la identidad que sueles votar allí, el pronóstico y un botón para plantar ya. «Ahora no» o plantar la silencian 4 horas en ese lugar. iOS no permite usar el GPS con la app cerrada, así que solo avisa con la app en pantalla.
-- **Recordatorios en el Calendario:** en el menú, Arraigo propone un recordatorio semanal por etiqueta a partir de tu historial (la franja con más éxito, tu hora y tus días habituales, tu duración), lo ajustas y descargas un archivo `.ics`. El Calendario del iPhone guarda los eventos con su alarma y avisa aunque Arraigo esté cerrada y sin internet; no pide permisos de notificación.
+- **Recordatorios en el Calendario:** en Yo → «Recordatorios», Arraigo propone un recordatorio semanal por etiqueta a partir de tu historial (la franja con más éxito, tu hora y tus días habituales, tu duración), lo ajustas y descargas un archivo `.ics`. El Calendario del iPhone guarda los eventos con su alarma y avisa aunque Arraigo esté cerrada y sin internet; no pide permisos de notificación.
 
 ## Experimentos
 
-Menú → «Experimentos». Pon a prueba una idea con tus propias sesiones de una etiqueta (por ejemplo, ¿rinde más visualizar el resultado o escribir un plan «si–entonces»?).
+Yo → «Experimentos». Pon a prueba una idea con tus propias sesiones de una etiqueta (por ejemplo, ¿rinde más visualizar el resultado o escribir un plan «si–entonces»?).
 
 - **Crear:** nombre, etiqueta, condiciones (Visualizar, Si–entonces y Control; mínimo dos), asignación, leyes que pone a prueba e hipótesis. Un solo experimento activo por etiqueta.
 - **Asignación:** la app elige la condición, no tú, para que tu preferencia no sesgue el resultado. Con **semanas alternas** cada semana (lunes a domingo) toca una condición, en orden; **al azar por sesión** sortea cada sesión, y la condición sorteada se mantiene hasta que registres esa sesión (cancelar en los 10 s o cerrar la app no vuelve a sortear).
@@ -64,17 +65,17 @@ Límites del iPhone:
 
 ## Importar historial de Forest
 
-Menú → «Importar historial de Forest (CSV)…» y elige el archivo exportado desde Forest (guárdalo antes en la app Archivos o en iCloud Drive). Las etiquetas se cargan tal como están en Forest, con sus emojis. Cada sesión se convierte en una transición E, F o R según cómo terminó la anterior y el tiempo entre ellas. Forest no guarda la ubicación ni la duración planeada de las sesiones abandonadas; esa duración se estima con la duración más usada para esa etiqueta. Importar dos veces el mismo archivo no duplica sesiones. Al importar se desactivan los datos de ejemplo.
+Yo → «Datos y copias» → «Importar historial de Forest» y elige el archivo exportado desde Forest (guárdalo antes en la app Archivos o en iCloud Drive). Las etiquetas se cargan tal como están en Forest, con sus emojis. Cada sesión se convierte en una transición E, F o R según cómo terminó la anterior y el tiempo entre ellas. Forest no guarda la ubicación ni la duración planeada de las sesiones abandonadas; esa duración se estima con la duración más usada para esa etiqueta. Importar dos veces el mismo archivo no duplica sesiones. Al importar se desactivan los datos de ejemplo.
 
 ## Editar etiquetas
 
-Menú → «Editar etiquetas». Toca «Editar» junto a la etiqueta, escribe el nombre correcto y guarda: el cambio se aplica a todas tus sesiones; así, la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, la app te avisa cuántas sesiones se van a sumar y te pide confirmar la fusión.
+Yo → «Etiquetas». Toca «Editar» junto a la etiqueta, escribe el nombre correcto y guarda: el cambio se aplica a todas tus sesiones; así, la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, la app te avisa cuántas sesiones se van a sumar y te pide confirmar la fusión.
 
 **Se lee como:** la app convierte la etiqueta en identidad («Pensando» → «alguien que piensa», «Leyendo la Biblia» → «alguien que lee la Biblia»), con los verbos irregulares y las tildes resueltos. Si una etiqueta no es un gerundio o quieres otra frase, escríbela en «Se lee como: alguien que…»; vacío vuelve a la regla.
 
 ## Lugares
 
-Menú → «Lugares». Renombra un lugar (el cambio llega a todas sus sesiones), bórralo de la lista (sus sesiones se conservan con ese nombre), **fija aquí** su ubicación con el GPS actual o **quita su ubicación** para que deje de reconocerse solo. Si dos lugares guardados quedan a menos de 150 m, la app lo advierte.
+Yo → «Lugares». Renombra un lugar (el cambio llega a todas sus sesiones), bórralo de la lista (sus sesiones se conservan con ese nombre), **fija aquí** su ubicación con el GPS actual o **quita su ubicación** para que deje de reconocerse solo. Si dos lugares guardados quedan a menos de 150 m, la app lo advierte.
 
 ## ¿Acierta el pronóstico?
 
@@ -82,17 +83,17 @@ En «Bosque y estadísticas», la tarjeta **¿Acierta el pronóstico?** pronosti
 
 ## Copia de seguridad
 
-Menú → «Exportar copia de seguridad» guarda un archivo JSON con tu historial, ajustes, lugares, etiquetas y bitácora (no incluye la URL del receptor, que lleva tu clave). Menú → «Restaurar una copia…» lo carga en otro teléfono o tras borrar datos; antes de reemplazar, la app te muestra cuántas sesiones trae y te pide confirmar. Si el teléfono no deja guardar (almacenamiento lleno), la app lo avisa en pantalla.
+Yo → «Datos y copias» → «Exportar copia de seguridad» guarda un archivo JSON con tu historial, ajustes, lugares, etiquetas y bitácora (no incluye la URL del receptor, que lleva tu clave). Yo → «Datos y copias» → «Restaurar una copia» lo carga en otro teléfono o tras borrar datos; antes de reemplazar, la app te muestra cuántas sesiones trae y te pide confirmar. Si el teléfono no deja guardar (almacenamiento lleno), la app lo avisa en pantalla.
 
 ## Sincronizar con Google Drive
 
-Menú → «Sincronizar con Google Drive». Pega la URL del receptor (Apps Script vinculado a tu hoja «Arraigo — historial de sesiones», ver `receptor/Receptor.gs`) con su clave `?k=…`. Desde ahí, cada sesión —las de Arraigo y las importadas de Forest— se envía a la hoja «Sesiones»; sin internet espera y se envía al volver la conexión. Si cambias una etiqueta, el chequeo o el motivo, la fila se actualiza en vez de duplicarse. La URL se guarda solo en el teléfono: no está en este repositorio.
+Yo → «Datos y copias» → «Google Drive». Pega la URL del receptor (Apps Script vinculado a tu hoja «Arraigo — historial de sesiones», ver `receptor/Receptor.gs`) con su clave `?k=…`. Desde ahí, cada sesión —las de Arraigo y las importadas de Forest— se envía a la hoja «Sesiones»; sin internet espera y se envía al volver la conexión. Si cambias una etiqueta, el chequeo o el motivo, la fila se actualiza en vez de duplicarse. La URL se guarda solo en el teléfono: no está en este repositorio.
 
 ## Datos
 
 - Todo se guarda en el teléfono (almacenamiento local de Safari). Si activas la sincronización, también se copia a tu propia hoja de Google; no hay otro servidor ni cuentas.
-- Trae **datos de ejemplo** activados para que el pronóstico tenga sentido desde el primer día. Desactívalos en Menú → «Datos de ejemplo» para usar solo tu historial real.
-- Menú → «Borrar mi historial» reinicia tus sesiones.
+- Trae **datos de ejemplo** activados para que el pronóstico tenga sentido desde el primer día. Desactívalos en Yo → «Datos y copias» → «Datos de ejemplo» para usar solo tu historial real.
+- Yo → «Datos y copias» → «Borrar mi historial» (en la zona de riesgo) reinicia tus sesiones.
 - Si borras los datos de Safari o desinstalas la app, el historial se pierde: exporta una copia de seguridad de vez en cuando. Safari y el ícono de la pantalla de inicio guardan sus datos por separado.
 
 ## Pruebas

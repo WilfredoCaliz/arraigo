@@ -9,7 +9,7 @@ const DAY = 864e5;
 
 // 1 crear un experimento desde el menú
 { const w = boot(base);
-  ok(/Experimentos/.test(w.E('menuHtml()')), 'el menú tiene «Experimentos»');
+  w.E("go('yo')"); ok(!!w.document.querySelector('[data-act=go][data-arg=exps]'), '«Yo» tiene «Experimentos»');
   w.E("go('exps')"); click(w, '[data-act=expNew]');
   typeIn(w, 'expName', 'Visualizar o planificar');
   click(w, '[data-act=expCondT][data-arg=vis]'); click(w, '[data-act=expCondT][data-arg=plan]');

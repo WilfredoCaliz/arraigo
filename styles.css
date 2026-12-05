@@ -130,3 +130,16 @@ textarea.input{flex:none;width:100%;box-sizing:border-box;height:auto;min-height
 .storefail .iconbtn{border:none;background:transparent;color:#F5D9CF}
 /* «Reducir movimiento» (Ajustes › Accesibilidad › Movimiento): sin transiciones ni desplazamientos animados. */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s !important;transition-delay:0s !important;animation-duration:0s !important;animation-iteration-count:1 !important;scroll-behavior:auto !important}}
+/* Navegación: barra de pestañas Plantar · Bosque · Yo */
+body.has-tabbar .screen{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;max-width:480px;margin:0 auto;display:flex;gap:6px;padding:8px 16px calc(env(safe-area-inset-bottom) + 8px);background:var(--bg);border-top:1px solid var(--line)}
+.tabbtn{flex:1;min-height:56px;border:none;border-radius:14px;background:transparent;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500}
+.tabbtn.on{background:var(--s2);color:var(--ok);font-weight:600}
+.brand{font-family:"Space Grotesk",sans-serif;font-size:18px;font-weight:600}
+.stat{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--tx2);white-space:nowrap}
+.pill.tap{min-height:44px;padding:0 8px 0 12px;border:1px solid #567A66;color:var(--tx);font-weight:600}
+.navgroup{border-radius:18px;background:var(--s1);border:1px solid var(--line);padding:4px 0;display:flex;flex-direction:column}
+.navrow{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 14px;border:none;background:transparent;color:var(--tx);text-align:left;font:inherit}
+.navrow+.navrow{border-top:1px solid var(--line)}
+.navrow .t{font-size:15px;font-weight:500}
+.navrow .s{font-size:13px;color:var(--mut)}
