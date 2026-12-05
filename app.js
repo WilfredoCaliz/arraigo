@@ -2,7 +2,7 @@
 /* Arraigo · Tú decides quién eres — app web instalable (PWA). Todo funciona en el dispositivo. */
 
 /* ───────── Almacenamiento local ───────── */
-const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', active: 'arraigo.active', result: 'arraigo.result', settings: 'arraigo.settings', places: 'arraigo.places', sync: 'arraigo.sync', syncSigs: 'arraigo.syncSigs', laws: 'arraigo.laws' };
+const K = { cfg: 'arraigo.cfg', hist: 'arraigo.hist', last: 'arraigo.last', active: 'arraigo.active', result: 'arraigo.result', settings: 'arraigo.settings', places: 'arraigo.places', sync: 'arraigo.sync', syncSigs: 'arraigo.syncSigs', laws: 'arraigo.laws', exps: 'arraigo.exps', expPend: 'arraigo.expPend' };
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 // Si el teléfono no deja guardar (almacenamiento lleno o bloqueado), se avisa en pantalla en vez de perder datos en silencio.
 let storageFail = null;
@@ -232,6 +232,7 @@ function menuHtml() {
     <button data-act="go" data-arg="tags" role="menuitem">Editar etiquetas</button>
     <button data-act="go" data-arg="places" role="menuitem">Lugares</button>
     <button data-act="go" data-arg="journal" role="menuitem">Bitácora de leyes</button>
+    <button data-act="go" data-arg="exps" role="menuitem">Experimentos${exps().some((x) => x.status === 'active') ? ': ' + exps().filter((x) => x.status === 'active').length + ' en curso' : ''}</button>
     <button data-act="go" data-arg="remind" role="menuitem">Recordatorios en el Calendario</button>
     <button data-act="importForest" role="menuitem">Importar historial de Forest (CSV)…</button>
     <button data-act="go" data-arg="sync" role="menuitem">Sincronizar con Google Drive: ${syncCfg() ? (syncCfg().lastError ? 'con error' : 'activa') : 'desactivada'}</button>
@@ -272,8 +273,9 @@ function screenC2() {
   </div>
   <div class="card" style="flex-direction:row;align-items:center;gap:12px;border-radius:14px;padding:12px 14px">${I.clock.replace('width="14" height="14"', 'width="18" height="18"')}<div class="col grow" style="gap:2px"><span style="font-size:13px;font-weight:600">Hora de inicio: ${hhmm(c.now)} · ${band(c.now)}</span><span class="muted">Se registra sola al plantar</span></div></div>
   ${soundCard()}
+  ${expCard(c.tag)}
   ${sg ? `<div class="card warn"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">Pronóstico de <strong>${pc(c.pct)}</strong>. ${adviceHtml(adv)}</div>${adv.apply ? `<button class="btn warn" data-act="applyFix">${adv.apply.changes.length === sg.changes.length ? 'Aplicar sugerencia' : 'Aplicar duración · ' + pc(pct(adv.apply.P))}</button>` : ''}</div>` : ''}
-  <button class="btn big cta" data-act="plant">${c.pct >= TH ? 'Plantar · ' + pc(c.pct) + ' de éxito' : 'Plantar de todos modos'}</button>
+  <button class="btn big cta" data-act="plant">${(() => { const x = expFor(c.tag), v = x && expPending(x); return v && v.cond === 'vis' && !v.vis ? 'Visualizar y plantar' : ''; })() || (c.pct >= TH ? 'Plantar · ' + pc(c.pct) + ' de éxito' : 'Plantar de todos modos')}</button>
 </section>`;
 }
 
@@ -863,6 +865,7 @@ function renameTag(from, to) {
   delete verbs[from];
   saveCfg({ customTags: custom, tag: cfg.tag === from ? to : cfg.tag, firstTag: null, verbs });
   AR.setVerbs(verbs);
+  const xl = exps(); if (xl.some((x) => x.tag === from)) saveExps(xl.map((x) => (x.tag === from ? { ...x, tag: to } : x)));
   const a = read(K.active, null); if (a && a.sel.tag === from) write(K.active, { ...a, sel: { ...a.sel, tag: to } });
   const r = read(K.result, null); if (r && r.run && r.run.sel.tag === from) write(K.result, { ...r, run: { ...r.run, sel: { ...r.run.sel, tag: to } } });
   return changed;
@@ -910,7 +913,7 @@ function renamePlace(from, to) {
 
 /* ───────── Copia de seguridad ─────────
    Un archivo JSON con todo lo de Arraigo en este teléfono, salvo la URL del receptor (lleva tu clave) y la sesión en curso. */
-const BACKUP_SKIP = new Set([K.sync, K.syncSigs, K.active]);
+const BACKUP_SKIP = new Set([K.sync, K.syncSigs, K.active, K.expPend]);
 function backupData() {
   const data = {};
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('arraigo.') && !BACKUP_SKIP.has(k)) data[k] = localStorage.getItem(k); }
@@ -959,7 +962,9 @@ function syncRow(h) {
     tag: h.sel.tag || '', plan: h.sel.dur || '', real: Math.round((h.elapsed || 0) / 60000), ok: !!h.ok,
     src: h.src || 'arraigo', sp: h.sel.sp || '', place: h.sel.placeName || h.sel.place || '', band: h.sel.hour || '',
     from: h.from || '', reason: h.reason || '', feel: h.feel || '', paused: !!h.paused,
-    deep: h.src === 'forest' ? '' : h.deep !== false ? 'sí' : 'no', note: h.note || ''
+    deep: h.src === 'forest' ? '' : h.deep !== false ? 'sí' : 'no', note: h.note || '',
+    // Solo las sesiones de un experimento llevan estos campos: así las demás conservan su firma y no se reenvían.
+    ...(h.exp ? { exp: (exps().find((x) => x.id === h.exp) || { name: h.exp }).name, cond: (EXP_CONDS[h.cond] || { name: h.cond || '' }).name } : {})
   };
 }
 const sig = (o) => { const t = JSON.stringify(o); let x = 5381; for (let i = 0; i < t.length; i++) x = ((x << 5) + x + t.charCodeAt(i)) | 0; return (x >>> 0).toString(36); };
@@ -1259,7 +1264,151 @@ function screenRemind() {
 </section>`;
 }
 
-const SCREENS = { remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
+/* ───────── Experimentos ─────────
+   Un experimento compara condiciones (Visualizar, Si–entonces, Control) en una sola etiqueta. La app asigna la
+   condición —por semanas alternas o al azar en cada sesión— para que tu preferencia no sesgue el resultado.
+   Cada sesión guarda exp (id del experimento) y cond. Las condiciones no se cambian a mitad: para probar otra cosa,
+   cierra el experimento y crea otro. Un solo experimento activo por etiqueta. */
+const EXP_CONDS = {
+  vis: { name: 'Visualizar', how: 'antes de plantar, imagina durante 30 s el resultado ya logrado.' },
+  plan: { name: 'Si–entonces', how: 'antes de plantar, escribe tu plan: «Si es…, entonces…».' },
+  ctl: { name: 'Control', how: 'planta como siempre; esta condición es la referencia.' }
+};
+const EXP_KEYS = ['vis', 'plan', 'ctl'];
+const EXP_LAWS = ['Atracción', 'Atención selectiva', 'Promedios', 'Pareto', 'Sentido común'];
+const EXP_MIN = 30, VIS_S = 30;
+const exps = () => read(K.exps, []);
+const saveExps = (list) => write(K.exps, list);
+const expFor = (tag) => (tag && exps().find((x) => x.status === 'active' && x.tag === tag)) || null;
+const mondayOf = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - weekIdx(d)); return d.getTime(); };
+const expWeek = (x, now = Date.now()) => Math.max(0, Math.round((mondayOf(now) - mondayOf(x.start)) / (7 * 864e5)));
+const expPlanOk = (s) => String(s || '').trim().length >= 8;
+// Condición pendiente: se guarda hasta que una sesión del experimento se registre, así cancelar o cerrar la app
+// no vuelve a sortearla (no se puede «repetir el dado» hasta que salga la condición que prefieres).
+function expPending(x, now = Date.now()) {
+  let p = read(K.expPend, null);
+  const wk = x.assign === 'week' ? x.conds[expWeek(x, now) % x.conds.length] : null;
+  if (!p || p.exp !== x.id || !x.conds.includes(p.cond) || (wk && p.cond !== wk)) {
+    p = { exp: x.id, cond: wk || x.conds[Math.floor(Math.random() * x.conds.length)], plan: '', vis: false };
+    write(K.expPend, p);
+  }
+  return p;
+}
+const expPatch = (patch) => { const p = read(K.expPend, null); if (p) write(K.expPend, { ...p, ...patch }); };
+// Antes de plantar se cumple lo que pide la condición. Devuelve true si ya se puede plantar.
+function expReady(tag) {
+  const x = expFor(tag);
+  if (!x) return true;
+  const p = expPending(x);
+  if (p.cond === 'vis' && !p.vis) { startVis(); go('vis'); return false; }
+  if (p.cond === 'plan' && !expPlanOk(p.plan)) { if (ui.screen !== 'c2') go('c2'); ui.expErr = 'Escribe tu plan «Si es…, entonces…» para plantar.'; render(); return false; }
+  return true;
+}
+let visTimer = null;
+function startVis() {
+  clearInterval(visTimer);
+  ui.visEnd = Date.now() + VIS_S * 1000;
+  visTimer = setInterval(() => {
+    if (ui.screen !== 'vis') { clearInterval(visTimer); return; }
+    const left = Math.max(0, Math.ceil((ui.visEnd - Date.now()) / 1000)), n = document.getElementById('visN');
+    if (n) n.textContent = left;
+    if (left <= 0) { clearInterval(visTimer); expPatch({ vis: true }); render(); }
+  }, 250);
+}
+function expStats(x, h = hist()) {
+  const out = {};
+  x.conds.forEach((k) => { out[k] = { n: 0, ok: 0 }; });
+  h.forEach((s) => { if (s.exp === x.id && out[s.cond]) { out[s.cond].n += 1; if (s.ok) out[s.cond].ok += 1; } });
+  return out;
+}
+const expWhen = (x) => (x.assign === 'week' ? 'Condición de esta semana' : 'Condición asignada al azar');
+function expCard(tag) {
+  const x = expFor(tag);
+  if (!x) return '';
+  const p = expPending(x), C = EXP_CONDS[p.cond];
+  return `<div class="card" style="gap:8px;border-color:var(--line2)">
+    <div class="row" style="justify-content:space-between;gap:8px"><span class="label ell">Experimento · ${esc(x.name)}</span><span class="pill ok-outline">${esc(C.name)}</span></div>
+    <div style="font-size:13px;line-height:1.45;color:var(--tx2)">${expWhen(x)}: ${esc(C.how)}</div>
+    ${p.cond === 'plan' ? `<textarea class="input" id="expPlan" rows="2" maxlength="200" aria-label="Mi plan si–entonces" placeholder="Si son las 5:00 y estoy en la biblioteca, entonces abro el libro.">${esc(p.plan || '')}</textarea>` : ''}
+    ${p.cond === 'vis' ? `<div class="muted">${p.vis === true ? 'Visualización hecha.' : 'Al tocar Plantar empiezan los 30 s de visualización.'}</div>` : ''}
+    ${ui.expErr ? `<div role="alert" style="font-size:13px;color:var(--ko)">${esc(ui.expErr)}</div>` : ''}
+  </div>`;
+}
+function screenVis() {
+  const c = context(), x = expFor(c.tag);
+  if (!x) return screenC2();
+  const p = expPending(x), done = p.vis === true, v = c.tag && AR.verbOf(c.tag);
+  const left = ui.visEnd ? Math.max(0, Math.ceil((ui.visEnd - Date.now()) / 1000)) : VIS_S;
+  return `<section class="screen" style="align-items:center;gap:18px;text-align:center">
+  <div class="row" style="gap:12px;align-self:stretch"><button class="iconbtn" data-act="go" data-arg="c2" aria-label="Volver al paso 2">${I.back}</button><div class="eyebrow">Experimento · ${esc(x.name)}</div></div>
+  <div class="col" style="gap:10px;margin-top:24px;max-width:320px">
+    <h1 class="h1">${done ? 'Listo' : 'Visualiza'}</h1>
+    <div style="font-size:16px;line-height:1.5;color:var(--tx2)">${done ? 'Ahora planta y hazlo realidad.' : `Imagina que ya terminaste: eres alguien que <span style="color:var(--ok);font-weight:600">${esc(v || AR.bare(c.tag) || c.tag)}</span>. ¿Qué ves? ¿Qué lograste? ¿Cómo te sientes?`}</div>
+  </div>
+  ${done ? '' : `<div class="big-num" style="font-size:72px;margin-top:12px" role="timer" aria-label="Segundos que quedan"><span id="visN">${left}</span></div>`}
+  <div class="col" style="width:100%;gap:10px;margin-top:auto">
+    ${done ? `<button class="btn big cta" data-act="plant">Plantar · ${pc(c.pct)} de éxito</button>` : '<button class="btn ghost big" data-act="visSkip">Plantar sin terminar la visualización</button>'}
+    <div class="muted">La sesión queda registrada en la condición Visualizar${done ? '' : ', marcada como incompleta si no terminas los 30 s'}.</div>
+  </div>
+</section>`;
+}
+const expForm0 = () => ({ name: '', tag: cfg.tag || null, conds: [...EXP_KEYS], assign: 'week', laws: ['Atracción', 'Sentido común'], hyp: '' });
+function expFormHtml() {
+  const f = ui.expForm, busy = new Set(exps().filter((x) => x.status === 'active').map((x) => x.tag));
+  const tags = allTags().map((t) => chip(t + (busy.has(t) ? ' · en curso' : ''), f.tag === t, 'expTag', t, busy.has(t) ? 'disabled' : '')).join('');
+  const seg = (k, label) => `<button class="seg ${f.assign === k ? 'on' : ''}" style="${f.assign === k ? 'background:var(--ok)' : ''}" data-act="expAssign" data-arg="${k}" aria-pressed="${f.assign === k}">${label}</button>`;
+  return `<div class="card" style="gap:14px">
+    <h2 class="h2" style="font-size:18px">Nuevo experimento</h2>
+    <label class="col" style="gap:6px"><span class="label">Nombre</span><input class="input" id="expName" maxlength="40" value="${esc(f.name)}" placeholder="Ej.: Visualizar o planificar" autocomplete="off"></label>
+    <div class="col" style="gap:6px"><span class="label">Etiqueta</span><div class="scroller">${tags}</div></div>
+    <div class="col" style="gap:6px"><span class="label">Condiciones (mínimo 2)</span><div class="row" style="flex-wrap:wrap">${EXP_KEYS.map((k) => chip(EXP_CONDS[k].name, f.conds.includes(k), 'expCondT', k)).join('')}</div></div>
+    <div class="col" style="gap:6px"><span class="label">Asignación</span><div class="segs">${seg('week', 'Semanas alternas')}${seg('random', 'Al azar por sesión')}</div>
+      <span class="muted">${f.assign === 'week' ? 'Cada semana (de lunes a domingo) toca una condición, en orden.' : 'Cada sesión sortea su condición. Es más riguroso y la condición se mantiene hasta que registres esa sesión.'}</span></div>
+    <div class="col" style="gap:6px"><span class="label">Leyes que pone a prueba</span><div class="row" style="flex-wrap:wrap">${EXP_LAWS.map((l) => chip(l, f.laws.includes(l), 'expLaw', l)).join('')}</div></div>
+    <label class="col" style="gap:6px"><span class="label">Hipótesis</span><textarea class="input" id="expHyp" rows="2" maxlength="240" placeholder="Ej.: Planificar «si–entonces» me hace completar más sesiones que visualizar.">${esc(f.hyp)}</textarea></label>
+    <div class="muted">Sentido común: una variable a la vez. Las condiciones no se pueden cambiar después; para probar otra cosa, cierra el experimento y crea otro. Mínimo ${EXP_MIN} sesiones por condición antes de concluir.</div>
+    ${ui.expErr ? `<div role="alert" style="font-size:13px;color:var(--ko)">${esc(ui.expErr)}</div>` : ''}
+    <div class="grid2"><button class="btn ghost" data-act="expCancel">Cancelar</button><button class="btn" data-act="expCreate">Crear y activar</button></div>
+  </div>`;
+}
+function expBlock(x) {
+  const st = expStats(x), active = x.status === 'active';
+  const rows = x.conds.map((k) => {
+    const s = st[k], w = Math.min(100, (100 * s.n) / EXP_MIN);
+    return `<div class="col" style="gap:4px">
+      <div class="row" style="justify-content:space-between;font-size:13px"><span style="font-weight:600">${esc(EXP_CONDS[k].name)}</span><span class="muted" style="font-size:13px;font-variant-numeric:tabular-nums">${s.n}/${EXP_MIN}${s.n ? ' · ' + pc(pct(s.ok / s.n)) + ' de éxito (' + s.ok + ' de ' + s.n + ')' : ''}</span></div>
+      <div class="bar" role="img" aria-label="${esc(EXP_CONDS[k].name)}: ${s.n} de ${EXP_MIN} sesiones"><div style="width:${w}%;background:${s.n >= EXP_MIN ? 'var(--ok)' : 'var(--line2)'}"></div></div>
+    </div>`;
+  }).join('');
+  const all = x.conds.every((k) => st[k].n >= EXP_MIN);
+  const now = active ? EXP_CONDS[expPending(x).cond].name : null;
+  const dt = (t) => new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `<div class="card" style="gap:10px">
+    <div class="col" style="gap:2px"><span style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:600">${esc(x.name)}</span>
+      <span class="muted">${esc(x.tag)} · ${x.assign === 'week' ? 'semanas alternas' : 'al azar por sesión'} · desde ${dt(x.start)}${active ? '' : ' · cerrado el ' + dt(x.closedAt)}</span></div>
+    ${x.laws && x.laws.length ? `<div class="row" style="flex-wrap:wrap;gap:6px">${x.laws.map((l) => `<span class="pill" style="padding:4px 10px;font-size:12px;border:1px solid var(--line2)">${esc(l)}</span>`).join('')}</div>` : ''}
+    ${x.hyp ? `<div style="font-size:14px;line-height:1.45;color:var(--tx2)">Hipótesis: ${esc(x.hyp)}</div>` : ''}
+    ${active ? `<div style="font-size:13px"><span class="label">${expWhen(x)}:</span> <span style="color:var(--ok);font-weight:600">${esc(now)}</span></div>` : ''}
+    ${rows}
+    <div class="muted">${all ? 'Cada condición ya tiene ' + EXP_MIN + ' sesiones: los datos alcanzan para comparar.' : 'Las tasas tienen en cuenta los abandonos. Con pocas sesiones, una diferencia puede ser ruido: espera ' + EXP_MIN + ' por condición.'}</div>
+    ${active ? (ui.expConfirm === x.id
+      ? `<div class="card warn" style="gap:10px"><div style="font-size:14px;color:#F5D9CF">¿Cerrar «${esc(x.name)}»? Sus sesiones se conservan y queda archivado; no se puede reabrir.</div><div class="grid2"><button class="btn ghost" data-act="expKeep">Seguir</button><button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="expClose" data-arg="${esc(x.id)}">Cerrar</button></div></div>`
+      : `<button class="btn ghost" data-act="expAskClose" data-arg="${esc(x.id)}">Cerrar experimento…</button>`) : ''}
+  </div>`;
+}
+function screenExps() {
+  const list = exps(), act = list.filter((x) => x.status === 'active'), done = list.filter((x) => x.status !== 'active').sort((a, b) => b.closedAt - a.closedAt);
+  return `<section class="screen" style="gap:14px">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="c1" aria-label="Volver a configurar sesión">${I.back}</button><h1 class="h2">Experimentos</h1></div>
+  <div class="muted" style="font-size:13px;line-height:1.5">Pon a prueba una idea con tus propias sesiones. Arraigo asigna la condición y la registra en cada sesión de la etiqueta; tú solo plantas.</div>
+  ${ui.expForm ? expFormHtml() : '<button class="btn big" data-act="expNew">+ Nuevo experimento</button>'}
+  ${act.map(expBlock).join('')}
+  ${!act.length && !ui.expForm ? '<div class="muted">No tienes experimentos activos.</div>' : ''}
+  ${done.length ? `<div class="label" style="margin-top:6px">Cerrados</div>${done.map(expBlock).join('')}` : ''}
+</section>`;
+}
+
+const SCREENS = { exps: screenExps, vis: screenVis, remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
 const app = document.getElementById('app');
 
 /* ───────── Anuncios para VoiceOver ─────────
@@ -1308,7 +1457,7 @@ function render() {
 function go(screen) {
   if ((ui.screen === 'tags' || ui.screen === 'places') && screen !== ui.screen) ui.notice = '';
   if (screen === 'law' && ui.screen !== 'law') ui.lawSide = 'vp';
-  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false, shareMsg: '', remMsg: '' });
+  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false, shareMsg: '', remMsg: '', expErr: '', expConfirm: null, expForm: screen === 'exps' && ui.screen === 'exps' ? ui.expForm : null });
   if (screen === 'c1' || screen === 'c2' || screen === 'places') locate(false);
   render();
 }
@@ -1325,8 +1474,11 @@ function releaseScreen() { try { wakeLock && wakeLock.release(); } catch (e) {} 
 
 function plant() {
   const c = context(), now = Date.now();
+  if (!expReady(c.tag)) return;
+  const x = expFor(c.tag), xp = x ? expPending(x) : null;
+  const exp = xp ? { id: x.id, cond: xp.cond, ...(xp.cond === 'plan' ? { plan: String(xp.plan).trim() } : {}), ...(xp.cond === 'vis' ? { vis: xp.vis === true } : {}) } : null;
   const sel = { tag: c.tag, dur: cfg.dur, place: c.ap.place, hour: band(c.now), sp: cfg.sp, placeName: c.placeName };
-  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now), deep: cfg.deep !== false, sndSeed: hasSound() ? Sonido.newSeed() : null });
+  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now), deep: cfg.deep !== false, sndSeed: hasSound() ? Sonido.newSeed() : null, exp });
   go('plant');
   startTicker();
   holdScreen();
@@ -1339,6 +1491,8 @@ function finish(ok, elapsedMs, endAt) {
   if (a.pauseUsed || a.pauseAt) entry.paused = true;
   // Qué sonó en la sesión, con su semilla: permite repetirla y estudiar qué sonidos acompañan tus éxitos.
   if (hasSound() && a.sndSeed != null) { const st = Sonido.settings(); if (st.on && !a.sndOff) entry.snd = { tone: st.tone, elems: st.elems, seed: a.sndSeed }; }
+  // Experimento: la sesión queda en su condición, y la condición pendiente se libera para la siguiente.
+  if (a.exp) { entry.exp = a.exp.id; entry.cond = a.exp.cond; if (a.exp.plan) entry.expPlan = a.exp.plan; if (a.exp.vis != null) entry.expVis = a.exp.vis; write(K.expPend, null); }
   h.push(entry);
   write(K.hist, h);
   write(K.last, { state: ok ? 'E' : 'F', at });
@@ -1568,6 +1722,29 @@ const A = {
   pickSp: (s) => { saveCfg({ sp: s }); render(); },
   applyFix: () => { const c = context(); applyAdvice(advice(c.sel, c.from, c.h)); render(); },
   plant: () => plant(),
+  visSkip: () => { expPatch({ vis: 'skip' }); plant(); },
+  expNew: () => { ui.expForm = expForm0(); ui.expErr = ''; render(); },
+  expCancel: () => { ui.expForm = null; ui.expErr = ''; render(); },
+  expTag: (t) => { if (expFor(t)) return; ui.expForm.tag = t; ui.expErr = ''; render(); },
+  expCondT: (k) => { const f = ui.expForm; f.conds = f.conds.includes(k) ? f.conds.filter((x) => x !== k) : EXP_KEYS.filter((x) => x === k || f.conds.includes(x)); ui.expErr = ''; render(); },
+  expAssign: (k) => { ui.expForm.assign = k; render(); },
+  expLaw: (l) => { const f = ui.expForm; f.laws = f.laws.includes(l) ? f.laws.filter((x) => x !== l) : EXP_LAWS.filter((x) => x === l || f.laws.includes(x)); render(); },
+  expCreate: () => {
+    const f = ui.expForm, name = f.name.trim() || 'Experimento ' + (exps().length + 1);
+    if (!f.tag) { ui.expErr = 'Elige la etiqueta del experimento.'; render(); return; }
+    if (expFor(f.tag)) { ui.expErr = 'Esa etiqueta ya tiene un experimento en curso.'; render(); return; }
+    if (f.conds.length < 2) { ui.expErr = 'Elige al menos dos condiciones para comparar.'; render(); return; }
+    const now = Date.now();
+    saveExps([...exps(), { id: 'x' + now.toString(36), name, tag: f.tag, conds: [...f.conds], assign: f.assign, laws: [...f.laws], hyp: f.hyp.trim(), start: now, status: 'active', minN: EXP_MIN }]);
+    ui.expForm = null; ui.expErr = ''; render();
+  },
+  expAskClose: (id) => { ui.expConfirm = id; render(); },
+  expKeep: () => { ui.expConfirm = null; render(); },
+  expClose: (id) => {
+    saveExps(exps().map((x) => (x.id === id ? { ...x, status: 'closed', closedAt: Date.now() } : x)));
+    const p = read(K.expPend, null); if (p && p.exp === id) write(K.expPend, null);
+    ui.expConfirm = null; render();
+  },
   geoLater: () => { const m = gpsMatch(); if (m) write(GEO_KEY, { place: m.name, at: Date.now() }); render(); },
   geoPlant: () => { const pa = placeAlert(); if (!pa || !pa.tag) return; write(GEO_KEY, { place: pa.place, at: Date.now() }); saveCfg({ tag: pa.tag, placeAuto: true }); plant(); },
   cancelGrace: () => { write(K.active, null); stopTicker(); releaseScreen(); go('c1'); },
@@ -1711,6 +1888,9 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'decl') ui.declDraft = e.target.value;
   if (e.target.id === 'syncUrl') ui.syncDraft = e.target.value;
   if (e.target.id === 'verbDraft') ui.verbDraft = e.target.value;
+  if (e.target.id === 'expPlan') { expPatch({ plan: e.target.value }); if (ui.expErr && expPlanOk(e.target.value)) { ui.expErr = ''; const al = e.target.parentElement.querySelector('[role=alert]'); if (al) al.remove(); } }
+  if (e.target.id === 'expName' && ui.expForm) ui.expForm.name = e.target.value;
+  if (e.target.id === 'expHyp' && ui.expForm) ui.expForm.hyp = e.target.value;
   if (e.target.id === 'sndVol') { const v = Number(e.target.value), l = document.getElementById('sndVolLbl'); Sonido.setVolume(v); if (l) l.textContent = pc(v); }
   if (e.target.id === 'dur') {
     cfg.dur = Number(e.target.value);

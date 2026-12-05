@@ -28,6 +28,17 @@ Después de la primera apertura, la interfaz queda guardada en el teléfono y ab
 - **Alerta de lugar recurrente:** con Arraigo abierta en Configurar sesión, si el GPS te ubica en un lugar guardado (con ubicación fijada) aparece «Estás en …» con la identidad que sueles votar allí, el pronóstico y un botón para plantar ya. «Ahora no» o plantar la silencian 4 horas en ese lugar. iOS no permite usar el GPS con la app cerrada, así que solo avisa con la app en pantalla.
 - **Recordatorios en el Calendario:** en el menú, Arraigo propone un recordatorio semanal por etiqueta a partir de tu historial (la franja con más éxito, tu hora y tus días habituales, tu duración), lo ajustas y descargas un archivo `.ics`. El Calendario del iPhone guarda los eventos con su alarma y avisa aunque Arraigo esté cerrada y sin internet; no pide permisos de notificación.
 
+## Experimentos
+
+Menú → «Experimentos». Pon a prueba una idea con tus propias sesiones de una etiqueta (por ejemplo, ¿rinde más visualizar el resultado o escribir un plan «si–entonces»?).
+
+- **Crear:** nombre, etiqueta, condiciones (Visualizar, Si–entonces y Control; mínimo dos), asignación, leyes que pone a prueba e hipótesis. Un solo experimento activo por etiqueta.
+- **Asignación:** la app elige la condición, no tú, para que tu preferencia no sesgue el resultado. Con **semanas alternas** cada semana (lunes a domingo) toca una condición, en orden; **al azar por sesión** sortea cada sesión, y la condición sorteada se mantiene hasta que registres esa sesión (cancelar en los 10 s o cerrar la app no vuelve a sortear).
+- **Al plantar:** en el paso 2 aparece la condición. *Visualizar* abre 30 s para imaginar el resultado antes de plantar (puedes plantar sin terminar; queda marcado). *Si–entonces* pide escribir el plan antes de plantar. *Control* no cambia nada.
+- **Registro:** cada sesión del experimento guarda `exp` y `cond` (y `expPlan` o `expVis`). Los abandonos cuentan en su condición: la tasa de éxito incluye los árboles secos.
+- **Avance:** la pantalla muestra cuántas sesiones lleva cada condición frente a la meta de 30 y su tasa de éxito. Las condiciones no se cambian a mitad; cerrar un experimento lo archiva con sus sesiones.
+- **Hoja de Google:** las sesiones de un experimento llevan las columnas `experimento` y `condicion`. Para verlas, actualiza el código del receptor (`receptor/Receptor.gs`) en Apps Script e implementa una versión nueva; con el receptor anterior la sincronización sigue funcionando sin esas columnas.
+
 ## Sonidos de sesión
 
 En el paso 2, toca **Sonido de la sesión** para elegir qué acompaña tu sesión. Durante la sesión, la barra de sonido (encima de «Rendirme») muestra lo que suena, lo pausa o lo reanuda sin detener el reloj, y con **Ajustar** abre la misma pantalla: los cambios suenan al instante.

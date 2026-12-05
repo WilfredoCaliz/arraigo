@@ -15,7 +15,8 @@ const CLAVE = 'CAMBIA_ESTA_CLAVE';
 const HOJA = 'Sesiones';
 const ZONA = 'America/Bogota';
 const COLUMNAS = ['id', 'inicio', 'fin', 'fecha', 'etiqueta', 'minutos_planeados', 'minutos_reales', 'resultado', 'fuente', 'especie',
-  'lugar', 'franja', 'estado_partida', 'motivo_abandono', 'chequeo', 'pausa', 'deep_focus', 'nota', 'sincronizado'];
+  'lugar', 'franja', 'estado_partida', 'motivo_abandono', 'chequeo', 'pausa', 'deep_focus', 'nota', 'sincronizado', 'experimento', 'condicion'];
+const COL_SINC = COLUMNAS.indexOf('sincronizado') + 1;
 
 function doGet(e) {
   return salida_({ ok: clave_(e), app: 'arraigo-receptor' });
@@ -32,7 +33,8 @@ function doPost(e) {
   candado.waitLock(25000);
   try {
     const hoja = hoja_();
-    const datos = hoja.getDataRange().getValues();
+    // Las filas escritas antes de agregar columnas nuevas se completan con celdas vacías.
+    const datos = hoja.getDataRange().getValues().map((f) => (f.length < COLUMNAS.length ? f.concat(new Array(COLUMNAS.length - f.length).fill('')) : f.slice(0, COLUMNAS.length)));
     const pos = {};
     for (let i = 1; i < datos.length; i++) if (datos[i][0] !== '') pos[String(datos[i][0])] = i;
     const ahora = new Date();
@@ -47,7 +49,7 @@ function doPost(e) {
     const cuerpoHoja = datos.slice(1).sort((a, b) => toMs_(a[1]) - toMs_(b[1]));
     if (cuerpoHoja.length) hoja.getRange(2, 1, cuerpoHoja.length, COLUMNAS.length).setValues(cuerpoHoja);
     hoja.getRange(2, 2, Math.max(1, cuerpoHoja.length), 2).setNumberFormat('yyyy-mm-dd hh:mm');
-    hoja.getRange(2, COLUMNAS.length, Math.max(1, cuerpoHoja.length), 1).setNumberFormat('yyyy-mm-dd hh:mm');
+    hoja.getRange(2, COL_SINC, Math.max(1, cuerpoHoja.length), 1).setNumberFormat('yyyy-mm-dd hh:mm');
     return salida_({ ok: true, added: nuevas, updated: actualizadas, total: cuerpoHoja.length });
   } finally {
     candado.releaseLock();
@@ -60,7 +62,7 @@ function aFila_(r, ahora) {
     String(r.id), ini, fin, Utilities.formatDate(ini, ZONA, 'yyyy-MM-dd'), r.tag || '',
     r.plan === '' || r.plan == null ? '' : Number(r.plan), Number(r.real) || 0, r.ok ? 'completada' : 'abandonada',
     r.src || 'arraigo', r.sp || '', r.place || '', r.band || '', r.from || '', r.reason || '', r.feel || '',
-    r.paused ? 'sí' : '', r.deep || '', r.note || '', ahora
+    r.paused ? 'sí' : '', r.deep || '', r.note || '', ahora, r.exp || '', r.cond || ''
   ];
 }
 
