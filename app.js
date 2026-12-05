@@ -222,8 +222,21 @@ function screenC1() {
     <div class="col" style="gap:4px">${c.f.contribs.map((x) => { const w = Math.min(Math.round(Math.abs(x.d) * 55), 60); return `<div class="contrib"><div style="color:var(--tx2)">${x.name}</div><div class="diverge"><div class="half" style="justify-content:flex-end"><div style="height:8px;border-radius:4px 0 0 4px;width:${x.d < 0 ? w : 0}px;background:var(--ko)"></div></div><div class="axis"></div><div class="half"><div style="height:8px;border-radius:0 4px 4px 0;width:${x.d > 0 ? w : 0}px;background:var(--ok)"></div></div></div><div class="v">${x.known ? pc(pct(x.p)) : 'sin historial'}</div></div>`; }).join('')}</div>
     <div class="muted">Verde ayuda · naranja resta · umbral ${pc(TH)}${AR.seed() ? ' · incluye datos de ejemplo' : ''}</div>
   </div>
-  <button class="btn big cta" data-act="go" data-arg="c2">Continuar</button>
+  ${quickPlant(c)}
 </section>`;
+}
+
+/* Plantar con un toque: con historial, el paso 1 planta con tu última duración, lugar, especie y sonido.
+   El paso 2 queda a un toque en «Cambiar ajustes». La primera vez, o en un lugar nuevo sin nombre, se sigue por el paso 2.
+   Las condiciones de un experimento se respetan igual: plant() lleva a la visualización o al plan si hacen falta. */
+function quickPlant(c) {
+  if (c.first || !c.tag || !c.ap.place || ui.creatingTag) return `<button class="btn big cta" data-act="go" data-arg="c2">Continuar</button>`;
+  const x = expFor(c.tag), v = x && expPending(x), vis = v && v.cond === 'vis' && !v.vis;
+  const aria = `${vis ? 'Visualizar y plantar' : 'Plantar'}: ${c.tag}, ${cfg.dur} minutos, en ${c.placeName}`;
+  return `<div class="col cta" style="gap:4px">
+    <button class="btn big plantq" data-act="plant" aria-label="${esc(aria)}"><span>${vis ? 'Visualizar y plantar' : 'Plantar'} · ${cfg.dur} min</span><small>${esc(c.tag)} · ${esc(c.placeName)}</small></button>
+    <button class="btn link" data-act="go" data-arg="c2">Cambiar ajustes</button>
+  </div>`;
 }
 
 function menuHtml() {

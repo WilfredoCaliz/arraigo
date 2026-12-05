@@ -48,6 +48,9 @@ b,strong{font-weight:600}
 .btn.warn{background:var(--ko);color:#2A1F1A;align-self:flex-start}
 .btn.big{height:56px;font-size:16px;flex-shrink:0}
 .btn.link{background:transparent;color:var(--mut);font-weight:400}
+.btn.plantq{height:64px;flex-direction:column;gap:2px;padding:0 20px}
+.btn.plantq span{font-size:17px;font-weight:600;line-height:1.2}
+.btn.plantq small{max-width:100%;font-size:13px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cta{margin-top:auto}
 .input{flex:1;min-width:0;height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line2);background:var(--s1);color:var(--tx);font-size:16px}
 .input::placeholder{color:#7F978A}
