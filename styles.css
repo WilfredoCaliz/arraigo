@@ -164,3 +164,23 @@ body.has-tabbar .screen{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
 .forest-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin-top:-4px}
 .forest-leg .forest-scale{width:100%;color:var(--tx2)}
 .forest-empty{grid-column:1/-1;color:var(--mut);font-size:14px;padding:4px 0}
+/* Mapa de calor del Bosque: celdas que se tocan (44 px), color = diferencia con tu promedio o pronóstico frente al umbral. */
+.hm{display:grid;gap:4px;align-items:center}
+.hm3{grid-template-columns:minmax(0,1.2fr) repeat(3,minmax(0,1fr))}
+.hm4{grid-template-columns:minmax(0,1fr) repeat(4,minmax(0,1fr))}
+.hm .lab{font-size:12px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm .colh{font-size:11px;font-weight:600;text-align:center;color:var(--mut);padding:3px 0;border-radius:999px}
+.hm .colh.here{background:var(--ko);color:#2A1F1A}
+.hmc{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--s1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;font:inherit;color:var(--tx);font-variant-numeric:tabular-nums;min-width:0}
+.hmc b{font-family:"Space Grotesk",sans-serif;font-size:15px;line-height:1.1;white-space:nowrap}
+.hmc span{font-size:10px;line-height:1.15;white-space:nowrap}
+.hmc.pass{border-color:var(--ok)}
+.hmc.dash{border-style:dashed;border-color:var(--mut)}
+.hmc.on{border:2px solid var(--tx)}
+.hmc.dark{color:var(--bg)}
+.hmc .mk{font-weight:600}
+.hmc:not(.dark) .mk{color:var(--ok)}
+.hm-leg{flex-wrap:wrap;gap:12px;font-size:11px}
+.hm-leg span{display:flex;align-items:center;gap:5px}
+.hm-leg i{display:inline-block;width:14px;height:10px;border-radius:3px}
+.hm-leg i.d{border:1px dashed var(--mut)}

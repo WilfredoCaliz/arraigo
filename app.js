@@ -713,6 +713,69 @@ function screenJournal() {
 </section>`;
 }
 
+/* ───────── Mapa de calor (tablero D del lienzo) ─────────
+   Arriba: transiciones por valor del parámetro elegido (filas) desde E, F y R (columnas). El color es la diferencia con
+   tu promedio desde ese estado (verde: por encima; naranja: por debajo) y una celda punteada tiene menos de 10 sesiones.
+   Abajo: «¿Cuánto y dónde?», el pronóstico completo de tu configuración por duración × lugar. Tocar una celda la explica
+   y deja aplicarla con las mismas reglas que la sugerencia: la duración siempre; el lugar, solo si el GPS confirma que
+   estás allí. */
+const HM_OK = '125,219,139', HM_KO = '238,138,107';
+const hmStyle = (a, rgb, glow) => `background:rgba(${rgb},${(0.08 + 0.8 * a).toFixed(2)})${glow ? `;box-shadow:0 0 ${Math.round(6 + 12 * a)}px rgba(${rgb},0.45)` : ''}`;
+const ptsTxt = (d) => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d) + ' pts';
+const FROM_TXT = { E: 'Tras completar', F: 'Tras abandonar', R: 'Tras más de 24 h sin sesiones' };
+function hmCellData(k, x, s, h) {
+  const v = k === 'dur' ? AR.DUR.rep[x] : x, cn = AR.counts(k, v, s, h);
+  if (!cn) return null;
+  const p = AR.pk(k, v, s, h), b = AR.p0(s, h);
+  return { e: cn[0], n: cn[1], p, pct: pct(p), raw: Math.round(100 * cn[0] / cn[1]), base: pct(b), delta: Math.round((p - b) * 100) };
+}
+function heatTransitions(k, keys, lab, h, from, mine) {
+  const val = keys.includes(ui.val) ? ui.val : keys.includes(mine) ? mine : keys[0], st = ui.hmSt || from;
+  const head = ['E', 'F', 'R'].map((s) => `<span class="colh${s === from ? ' here' : ''}">${s === from ? s + ' · aquí' : s}</span>`).join('');
+  const rows = keys.map((x) => `<div class="hm hm3"><span class="lab"${x === val ? ' style="color:var(--tx);font-weight:600"' : ''}>${esc(lab(x))}</span>${['E', 'F', 'R'].map((s) => {
+    const c = hmCellData(k, x, s, h), on = x === val && s === st, arg = esc(s + ':' + x);
+    if (!c) return `<button class="hmc dash${on ? ' on' : ''}" data-act="hm" data-arg="${arg}" aria-pressed="${on}" aria-label="${esc(lab(x))}, desde ${s}: sin historial"><b>—</b><span>sin datos</span></button>`;
+    const a = Math.min(Math.abs(c.delta) / 18, 1);
+    return `<button class="hmc${c.n < 10 ? ' dash' : ''}${on ? ' on' : ''}${a > 0.55 ? ' dark' : ''}" style="${hmStyle(a, c.delta >= 0 ? HM_OK : HM_KO, a >= 0.6)}" data-act="hm" data-arg="${arg}" aria-pressed="${on}" aria-label="${esc(lab(x))}, desde ${s}: ${c.pct} por ciento completa, ${c.n} ${c.n === 1 ? 'sesión' : 'sesiones'}, ${ptsTxt(c.delta)} frente a tu promedio"><b>${pc(c.pct)}</b><span>${ptsTxt(c.delta)}</span></button>`;
+  }).join('')}</div>`).join('');
+  const c = hmCellData(k, val, st, h);
+  const det = c ? `${c.n === 1 ? 'Hay 1 sesión' : `Completaste ${c.e} de ${c.n} sesiones`} (${pc(c.raw)}). ${c.n < 10 ? 'Como son pocas, el modelo las acerca' : 'El modelo las acerca un poco'} a tu promedio desde ${st} (${pc(c.base)}): queda en ${pc(c.pct)}, ${c.delta === 0 ? 'igual que tu promedio.' : Math.abs(c.delta) + ' pts ' + (c.delta > 0 ? 'por encima.' : 'por debajo.')}`
+    : `Aún no hay sesiones con este valor desde ${st}. No suma ni resta al pronóstico hasta que haya historial.`;
+  return `<div class="col" style="gap:4px"><div class="hm hm3"><span class="lab" style="font-size:11px;color:var(--mut)">Desde</span>${head}</div>${rows}</div>
+  <div class="row muted hm-leg"><span><i style="background:rgba(${HM_OK},0.75)"></i>sobre tu promedio</span><span><i style="background:rgba(${HM_KO},0.75)"></i>bajo tu promedio</span><span><i class="d"></i>menos de 10 sesiones</span></div>
+  <div class="card" style="gap:4px;padding:10px 14px;border-radius:16px" aria-live="polite"><b style="font-size:14px">${FROM_TXT[st]} · ${esc(lab(val))}</b><span style="font-size:13px;line-height:1.45;color:var(--tx2)">${det}</span></div>`;
+}
+function heatWhere(c) {
+  const h = c.h, pls = placeNames(), durs = AR.DUR.keys;
+  if (!pls.length) return '';
+  if (!h.length && !AR.seed()) return `<div class="muted">Cuando tengas sesiones, aquí verás tu pronóstico por duración y lugar.</div>`;
+  const P = (d, pl) => AR.forecast({ ...c.sel, dur: AR.DUR.rep[d], place: pl }, c.from, h).P;
+  const curD = AR.bucket(cfg.dur), curPl = c.ap.place;
+  let mark = null;
+  if (c.pct < TH) { const adv = advice(c.sel, c.from, h); if (adv.sg) { const dc = adv.sg.changes.find((x) => x.k === 'dur'), plc = adv.sg.changes.find((x) => x.k === 'place'); mark = { d: dc ? AR.bucket(dc.v) : curD, pl: plc ? plc.v : curPl, t: 'sugerida' }; } }
+  else { let b = null; durs.forEach((d) => pls.forEach((pl) => { const p = P(d, pl); if (!b || p > b.p) b = { d, pl, p }; })); mark = { d: b.d, pl: b.pl, t: 'mejor' }; }
+  const sel = ui.hmCell && durs.includes(ui.hmCell.d) && pls.includes(ui.hmCell.pl) ? ui.hmCell : null;
+  const head = durs.map((d) => `<span class="colh">${{ '25': '≤25 min', '45': '30–45', '60': '50–60', '90': '65+ min' }[d]}</span>`).join('');
+  const rows = pls.map((pl) => `<div class="hm hm4"><span class="lab"${pl === curPl ? ' style="color:var(--tx);font-weight:600"' : ''}>${esc(pl)}</span>${durs.map((d) => {
+    const p = pct(P(d, pl)), cur = d === curD && pl === curPl, on = sel && sel.d === d && sel.pl === pl;
+    const t = cur ? 'actual' : mark && mark.d === d && mark.pl === pl ? mark.t : '';
+    const a = Math.min(Math.abs(p - TH) / 30, 1);
+    return `<button class="hmc${p >= TH ? ' pass' : ''}${cur || on ? ' on' : ''}${a > 0.55 ? ' dark' : ''}" style="${hmStyle(a, p >= TH ? HM_OK : HM_KO, p >= 80)}" data-act="hmCell" data-arg="${esc(d + ':' + pl)}" aria-pressed="${!!on}" aria-label="${esc(pl)}, ${AR.DUR.label[d]}: pronóstico ${p} por ciento${t ? ', ' + t : ''}"><b>${pc(p)}</b>${t ? `<span class="mk">${t}</span>` : ''}</button>`;
+  }).join('')}</div>`).join('');
+  let det = '';
+  if (sel) {
+    const p = pct(P(sel.d, sel.pl)), same = sel.pl === curPl, here = !same && gpsAt(sel.pl), lbl = AR.DUR.label[sel.d];
+    const isCur = same && sel.d === curD;
+    const pDur = pct(AR.forecast({ ...c.sel, dur: AR.DUR.rep[sel.d] }, c.from, h).P);
+    det = `<div class="card dashed" style="gap:8px"><div style="font-size:13px;line-height:1.5">${isCur ? `Es tu configuración actual: ${pc(p)}.` : `En ${esc(sel.pl)} con ${lbl}, tu pronóstico sería <b>${pc(p)}</b>.`}${!same && !here ? ` Para plantar en ${esc(sel.pl)} tienes que estar allí: el GPS lo confirma.` : ''}</div>`
+      + (isCur ? '' : same || here ? `<button class="btn" data-act="hmUse" data-arg="${same ? 'dur' : 'both'}">Usar ${same ? lbl : lbl + ' en ' + esc(sel.pl)} · ${pc(p)}</button>`
+        : sel.d !== curD ? `<button class="btn ghost" data-act="hmUse" data-arg="dur">Usar solo ${lbl} aquí · ${pc(pDur)}</button>` : '') + '</div>';
+  }
+  const txt = mark ? (mark.t === 'sugerida' ? `Sugerida: ${AR.DUR.label[mark.d]} en ${esc(mark.pl || 'este lugar')}.` : `Ya pasas el umbral; la mejor celda es ${AR.DUR.label[mark.d]} en ${esc(mark.pl)}.`) : 'Ninguna combinación sube tu pronóstico.';
+  return `<div class="col" style="gap:2px"><h2 class="h2" style="font-size:18px">¿Cuánto y dónde?</h2><div class="muted">${esc(c.tag || 'Sin etiqueta')} · ${band(c.now)} · desde ${c.from} · borde verde: ${pc(TH)} o más</div></div>
+  <div class="col" style="gap:4px"><div class="hm hm4"><span></span>${head}</div>${rows}</div>
+  <div class="muted" style="font-size:13px;color:var(--tx2)">Tu configuración: ${pc(c.pct)}. ${txt} Toca una celda para verla.</div>${det}`;
+}
 function screenForest() {
   const h = hist(), now = new Date();
   const ph = h.filter((x) => inPeriod(x.at, ui.per, now)), base = AR.seed() ? AR.BASE.periods[ui.per] : [0, 0, 0];
@@ -730,13 +793,10 @@ function screenForest() {
   const PAR = { Etiqueta: 'tag', 'Duración': 'dur', Lugar: 'place', Hora: 'hour' }, k = PAR[ui.par];
   const keys = k === 'tag' ? allTags() : k === 'dur' ? AR.DUR.keys : k === 'place' ? placeNames() : AR.HOURS;
   const lab = (x) => (k === 'dur' ? AR.DUR.label[x] : x);
-  const val = keys.includes(ui.val) ? ui.val : keys[0];
   const pr = (x, st) => { const p = AR.pk(k, k === 'dur' ? AR.DUR.rep[x] : x, st, h); return p == null ? null : pct(p); };
-  const f = (p) => (p == null ? '—' : pc(p)), cf = (p) => (p == null ? '—' : pc(100 - p));
-  const ee = pr(val, 'E'), fe = pr(val, 'F'), re = pr(val, 'R');
   let best = null, worst = null;
   keys.forEach((x) => { const a = pr(x, 'E'), b = pr(x, 'F'); if (a != null && (best == null || a > pr(best, 'E'))) best = x; if (b != null && (worst == null || b < pr(worst, 'F'))) worst = x; });
-  const T = (x, y, a, c, txt) => `<text x="${x}" y="${y}" text-anchor="${a}" fill="${c}" font-size="13" font-weight="600" font-family="Inter">${txt}</text>`;
+  const ctx = context();
   return `<section class="screen">
   <h1 class="h1" style="padding-top:4px">Bosque y estadísticas</h1>
   <div class="tabs">${['Día', 'Mes', 'Año'].map((p) => `<button class="tab ${ui.per === p ? 'on' : ''}" data-act="per" data-arg="${p}" aria-pressed="${ui.per === p}">${p}</button>`).join('')}</div>
@@ -744,23 +804,10 @@ function screenForest() {
   ${legend}
   <div class="tiles"><div class="tile"><b style="color:var(--ok)">${v.toLocaleString('es-CO')}</b><span>vivos</span></div><div class="tile"><b style="color:var(--ko)">${s}</b><span>secos</span></div><div class="tile"><b>${pc(v + s ? Math.round(100 * v / (v + s)) : 0)}</b><span>éxito</span></div><div class="tile"><b>${ui.per === 'Año' ? Math.floor(min / 60).toLocaleString('es-CO') + '\u00A0h' : hm(min)}</b><span>enfoque</span></div></div>
   ${votesSection(ph)}
-  <div class="col" style="gap:4px"><h2 class="h2" style="font-size:20px">Grafo de Markov por parámetro</h2><div class="muted" style="font-size:13px">Elige parámetro y valor · mismo modelo del pronóstico</div></div>
-  <div class="grid4" style="gap:6px">${Object.keys(PAR).map((p) => `<button class="chip ${ui.par === p ? 'on' : ''}" style="width:100%;padding:0;font-size:13px;border-radius:12px" data-act="par" data-arg="${p}">${p}</button>`).join('')}</div>
-  <div class="scroller">${keys.map((x) => chip(lab(x), val === x, 'val', x)).join('')}</div>
-  <div class="card" style="padding:12px 10px;align-items:center"><svg width="100%" viewBox="0 0 350 246" style="max-width:330px" role="img" aria-label="Transiciones de ${esc(lab(val))}">
-    <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round"/></marker></defs>
-    <path d="M64 82 C 50 30, 110 30, 96 82" fill="none" stroke="#7DDB8B" stroke-width="1.8" marker-end="url(#ah)"/><path d="M254 82 C 240 30, 300 30, 286 82" fill="none" stroke="#EE8A6B" stroke-width="1.8" marker-end="url(#ah)"/>
-    <line x1="114" y1="99" x2="234" y2="99" stroke="#EE8A6B" stroke-width="1.8" marker-end="url(#ah)"/><line x1="236" y1="121" x2="116" y2="121" stroke="#7DDB8B" stroke-width="1.8" marker-end="url(#ah)"/>
-    <line x1="154" y1="184" x2="106" y2="136" stroke="#7DDB8B" stroke-width="1.8" marker-end="url(#ah)"/><line x1="196" y1="184" x2="244" y2="136" stroke="#EE8A6B" stroke-width="1.8" marker-end="url(#ah)"/>
-    ${T(80, 22, 'middle', '#7DDB8B', f(ee))}${T(270, 22, 'middle', '#EE8A6B', cf(fe))}${T(175, 90, 'middle', '#EE8A6B', cf(ee))}${T(175, 142, 'middle', '#7DDB8B', f(fe))}${T(124, 176, 'end', '#7DDB8B', f(re))}${T(226, 176, 'start', '#EE8A6B', cf(re))}
-    <circle cx="80" cy="110" r="34" fill="#1E3026" stroke="#7DDB8B" stroke-width="1.5"/><circle cx="270" cy="110" r="34" fill="#2A1F1A" stroke="#EE8A6B" stroke-width="1.5"/><circle cx="175" cy="208" r="30" fill="#1E2621" stroke="#5E7F6B" stroke-width="1.5"/>
-    <text x="80" y="108" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">E</text><text x="80" y="125" text-anchor="middle" fill="#9FB5A7" font-size="12">éxito</text>
-    <text x="270" y="108" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">F</text><text x="270" y="125" text-anchor="middle" fill="#9FB5A7" font-size="12">abandono</text>
-    <text x="175" y="206" text-anchor="middle" fill="#EDF3EE" font-size="18" font-weight="700" font-family="Space Grotesk">R</text><text x="175" y="222" text-anchor="middle" fill="#9FB5A7" font-size="12">reinicio</text>
-  </svg></div>
-  <div class="card" style="padding:16px;gap:12px"><div class="row label" style="justify-content:space-between"><span>P(éxito) por ${ui.par.toLowerCase()}</span><span>desde E · desde F</span></div>
-    ${keys.map((x) => { const a = pr(x, 'E'), b = pr(x, 'F'); return `<div class="prow"><div style="font-weight:${x === val ? 600 : 400}">${esc(lab(x))}</div><div class="bar" style="height:10px"><div style="height:10px;width:${a || 0}%;background:${x === val ? '#7DDB8B' : '#5E7F6B'}"></div></div><div class="v">${f(a)} · ${f(b)}</div></div>`; }).join('')}
-  </div>
+  <div class="col" style="gap:4px"><h2 class="h2" style="font-size:20px">Mapa de calor</h2><div class="muted" style="font-size:13px">Cuánto completas con cada valor según cómo terminó tu sesión anterior · mismo modelo del pronóstico</div></div>
+  <div class="grid4" style="gap:6px">${Object.keys(PAR).map((p) => `<button class="chip ${ui.par === p ? 'on' : ''}" style="width:100%;padding:0;font-size:13px;border-radius:12px" data-act="par" data-arg="${p}" aria-pressed="${ui.par === p}">${p}</button>`).join('')}</div>
+  ${heatTransitions(k, keys, lab, h, ctx.from, k === 'dur' ? AR.bucket(ctx.sel.dur) : ctx.sel[k])}
+  ${heatWhere(ctx)}
   ${best != null ? `<div class="card" style="background:var(--s2);border:none;border-radius:16px;gap:6px"><div class="eyebrow" style="color:var(--ok)">Tu 20 % que rinde</div><div style="font-size:14px;line-height:1.5">Por ${ui.par.toLowerCase()}: <strong>${esc(lab(best))}</strong> es tu mejor valor (${pc(pr(best, 'E'))} tras un éxito).${worst != null && worst !== best ? ` <strong>${esc(lab(worst))}</strong> es el más frágil: tras un abandono solo llegas al ${pc(pr(worst, 'F'))}.` : ''}</div></div>` : `<div class="muted">Aún no hay historial para este parámetro. Cada sesión que termines llenará este grafo.</div>`}
   <div class="card" style="padding:16px"><div class="row label" style="justify-content:space-between"><span>Tu matriz global</span><span>éxito · abandono · sesiones</span></div>
     ${['E', 'F', 'R'].map((st) => { const [e, n] = AR.global(st, h); const p = n ? Math.round(100 * e / n) : null; return `<div class="prow" style="grid-template-columns:70px 1fr 132px"><div>Desde ${st}</div><div class="bar" style="height:10px;background:#4A3A33"><div style="height:10px;width:${p || 0}%;background:#7DDB8B"></div></div><div class="v">${p == null ? '—' : pc(p) + ' · ' + pc(100 - p)} · ${n}</div></div>`; }).join('')}
@@ -2050,6 +2097,14 @@ const A = {
   useTune: () => { if (ui.tuned && ui.tuned.w) { saveSettings({ weights: ui.tuned.w }); AR.setWeights(ui.tuned.w); btCache = null; ui.tuned = null; render(); } },
   resetW: () => { saveSettings({ weights: null }); AR.setWeights(null); btCache = null; ui.tuned = null; render(); },
   par: (p) => { ui.par = p; ui.val = null; render(); },
+  hm: (arg) => { ui.hmSt = arg[0]; ui.val = arg.slice(2); render(); },
+  hmCell: (arg) => { const i = arg.indexOf(':'), c = { d: arg.slice(0, i), pl: arg.slice(i + 1) }; ui.hmCell = ui.hmCell && ui.hmCell.d === c.d && ui.hmCell.pl === c.pl ? null : c; render(); },
+  hmUse: (mode) => {
+    const s = ui.hmCell; if (!s) return;
+    const patch = { dur: AR.DUR.rep[s.d] };
+    if (mode === 'both') { if (!gpsAt(s.pl)) return; patch.place = s.pl; patch.placeAuto = true; }
+    saveCfg(patch); ui.hmCell = null; go('c1');
+  },
   val: (v) => { ui.val = v; render(); },
   openSound: () => go('sound'),
   sndBack: () => go(read(K.active, null) ? 'plant' : 'c2'),
