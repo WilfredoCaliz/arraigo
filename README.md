@@ -32,13 +32,19 @@ Después de la primera apertura, la interfaz queda guardada en el teléfono y ab
 
 ## Experimentos
 
-Yo → «Experimentos». Pon a prueba una idea con tus propias sesiones de una etiqueta (por ejemplo, ¿rinde más visualizar el resultado o escribir un plan «si–entonces»?).
+Yo → «Experimentos». Pon a prueba una idea con tus propias sesiones de una etiqueta. El diseño sigue el marco de *El Arquitecto de la Realidad*: la hoja de diseño del ciclo (Apéndice B), la advertencia del capítulo 10 sobre la visualización y la revisión semanal (Apéndice C).
 
-- **Crear:** nombre, etiqueta, condiciones (Visualizar, Si–entonces y Control; mínimo dos), asignación, leyes que pone a prueba e hipótesis. Un solo experimento activo por etiqueta.
-- **Asignación:** la app elige la condición, no tú, para que tu preferencia no sesgue el resultado. Con **semanas alternas** cada semana (lunes a domingo) toca una condición, en orden; **al azar por sesión** sortea cada sesión, y la condición sorteada se mantiene hasta que registres esa sesión (cancelar en los 10 s o cerrar la app no vuelve a sortear).
-- **Al plantar:** en el paso 2 aparece la condición. *Visualizar* abre 30 s para imaginar el resultado antes de plantar (puedes plantar sin terminar; queda marcado). *Si–entonces* pide escribir el plan antes de plantar. *Control* no cambia nada.
-- **Registro:** cada sesión del experimento guarda `exp` y `cond` (y `expPlan` o `expVis`). Los abandonos cuentan en su condición: la tasa de éxito incluye los árboles secos.
-- **Avance:** la pantalla muestra cuántas sesiones lleva cada condición frente a la meta de 30 y su tasa de éxito. Las condiciones no se cambian a mitad; cerrar un experimento lo archiva con sus sesiones.
+- **Crear (hoja de diseño del ciclo):** nombre, etiqueta (la identidad por la que vota cada sesión), **prueba del alma** (¿ligereza o tengo que convencerme?; si tienes que convencerte, la app lo advierte), condiciones (mínimo dos), asignación, leyes que pone a prueba, hipótesis y **plan B** (qué harás si un día no sale). Un solo experimento activo por etiqueta.
+- **Condiciones:**
+  - *Visualizar*: 30 s para vivir la escena desde dentro y con los sentidos, como si ya fueras esa persona (no la postal de la victoria).
+  - *Diapositiva + obstáculo*: 20 s de escena y después, obligatorio, el obstáculo probable y cómo lo atraviesas. Es la versión que el capítulo 10 recomienda: fantasear solo con el resultado puede reducir el esfuerzo.
+  - *Si–entonces*: escribir el plan antes de plantar.
+  - *Control*: plantar como siempre.
+- **Asignación:** la app elige la condición, no tú. Por defecto **al azar por sesión**: la condición sorteada se mantiene hasta que registres esa sesión (cancelar en los 10 s o cerrar la app no vuelve a sortear). Con **semanas alternas** cada semana (lunes a domingo) toca una condición, en orden; la app advierte que una diferencia puede venir de la semana —la novedad del comienzo o el valle de la decepción— y no de la condición.
+- **Registro:** cada sesión del experimento guarda `exp` y `cond` (y `expPlan` o `expVis`). Los abandonos cuentan en su condición.
+- **Avance:** «Te presentaste N veces» y la tasa de éxito por condición, con los abandonos incluidos. El 30 es el umbral para concluir, no una racha que defender.
+- **Ajustes (revisión semanal):** en cada experimento puedes anotar un ajuste por pieza del ciclo (señal, anhelo, respuesta, recompensa, importancia, identidad u otro). **No cambian el experimento en curso.** Al crear el siguiente, la app te pregunta uno por uno si lo aplica; los que no decidas siguen pendientes, y el nuevo experimento muestra los que aplicaste.
+- **Cerrar** un experimento lo archiva con sus sesiones y sus ajustes.
 - **Hoja de Google:** las sesiones de un experimento llevan las columnas `experimento` y `condicion`. Para verlas, actualiza el código del receptor (`receptor/Receptor.gs`) en Apps Script e implementa una versión nueva; con el receptor anterior la sincronización sigue funcionando sin esas columnas.
 
 ## Sonidos de sesión

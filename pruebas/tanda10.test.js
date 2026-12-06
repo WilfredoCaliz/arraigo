@@ -12,13 +12,13 @@ const DAY = 864e5;
   w.E("go('yo')"); ok(!!w.document.querySelector('[data-act=go][data-arg=exps]'), '«Yo» tiene «Experimentos»');
   w.E("go('exps')"); click(w, '[data-act=expNew]');
   typeIn(w, 'expName', 'Visualizar o planificar');
-  click(w, '[data-act=expCondT][data-arg=vis]'); click(w, '[data-act=expCondT][data-arg=plan]');
+  click(w, '[data-act=expCondT][data-arg=vis]'); click(w, '[data-act=expCondT][data-arg=obs]'); click(w, '[data-act=expCondT][data-arg=plan]');
   click(w, '[data-act=expCreate]');
   ok(/al menos dos condiciones/.test(w.text()), 'pide al menos dos condiciones');
   click(w, '[data-act=expCondT][data-arg=vis]'); click(w, '[data-act=expCreate]');
   const xs = JSON.parse(w.localStorage.getItem('arraigo.exps'));
-  ok(xs.length === 1 && xs[0].tag === 'Estudiando' && xs[0].conds.join() === 'vis,ctl' && xs[0].assign === 'week' && xs[0].status === 'active', 'crea el experimento activo · ' + JSON.stringify(xs[0].conds));
-  ok(/Visualizar o planificar/.test(w.text()) && /0\/30/.test(w.text()), 'lo muestra con su avance 0/30');
+  ok(xs.length === 1 && xs[0].tag === 'Estudiando' && xs[0].conds.join() === 'vis,ctl' && xs[0].assign === 'random' && xs[0].status === 'active', 'crea el experimento activo · ' + JSON.stringify(xs[0].conds));
+  ok(/Visualizar o planificar/.test(w.text()) && /Aún sin sesiones/.test(w.text()), 'lo muestra sin sesiones todavía');
   click(w, '[data-act=expNew]');
   ok(/Estudiando · en curso/.test(w.text()), 'la etiqueta ocupada aparece como «en curso»');
   click(w, '[data-act=expTag][data-arg=Estudiando]'); click(w, '[data-act=expCreate]');
@@ -61,14 +61,14 @@ const DAY = 864e5;
   const row = JSON.parse(w.E('JSON.stringify(syncRow(hist()[hist().length-1]))'));
   ok(row.exp === 'Plan' && row.cond === 'Si–entonces', 'la fila de la hoja lleva experimento y condición');
   w.E("go('exps')");
-  ok(/1\/30 · 100 % de éxito \(1 de 1\)/.test(w.text()), 'la pantalla cuenta la sesión · ' + (w.text().match(/Si–entonces[^C]*/) || [''])[0]); }
+  ok(/Te presentaste 1 vez · 100 % de éxito/.test(w.text()), 'la pantalla cuenta la sesión · ' + (w.text().match(/Si–entonces[^C]*/) || [''])[0]); }
 
 // 5 condición Visualizar: 30 s antes de plantar, o plantar sin terminar (queda marcada)
 { const w = boot({ ...base, 'arraigo.exps': [{ id: 'xV', name: 'Vis', tag: 'Estudiando', conds: ['vis', 'ctl'], assign: 'week', laws: [], hyp: '', start: Date.now(), status: 'active' }] });
   w.E("go('c2')");
   ok(/Visualizar y plantar/.test(w.text()), 'el botón dice «Visualizar y plantar»');
   click(w, '[data-act=plant]');
-  ok(w.E('ui.screen') === 'vis' && /Imagina que ya terminaste: eres alguien que estudia/.test(w.text()) && !w.localStorage.getItem('arraigo.active'), 'abre la visualización antes de plantar');
+  ok(w.E('ui.screen') === 'vis' && /Entra en la escena: estás en plena sesión y ya eres alguien que estudia/.test(w.text()) && !w.localStorage.getItem('arraigo.active'), 'abre la visualización antes de plantar');
   w.E("expPatch({ vis: true }); render()");
   click(w, '[data-act=plant]');
   let a = JSON.parse(w.localStorage.getItem('arraigo.active'));
