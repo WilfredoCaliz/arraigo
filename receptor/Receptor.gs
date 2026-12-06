@@ -7,11 +7,14 @@
  * renombrar una etiqueta), su fila se actualiza en vez de duplicarse.
  *
  * Instalación: Extensiones → Apps Script en la hoja «Arraigo — historial de sesiones»,
- * pega este código, cambia CLAVE por una clave propia e implementa como
- * «Aplicación web» (Ejecutar como: yo · Quién tiene acceso: cualquier persona).
- * En Arraigo pega la URL /exec seguida de ?k=<tu CLAVE>.
+ * pega este código, ejecuta «instalar» una vez (crea la hoja y una clave secreta propia)
+ * e implementa como «Aplicación web» (Ejecutar como: yo · Quién tiene acceso: cualquier persona).
+ * Luego ejecuta «mostrarUrl»: el registro de ejecución muestra la URL completa que va en Arraigo.
+ * La clave vive en las propiedades del script, no en este código.
+ *
+ * Para actualizar el código sin cambiar la URL: Implementar → Administrar las implementaciones →
+ * editar (lápiz) → Versión: Nueva versión → Implementar. «Nueva implementación» crea otra URL.
  */
-const CLAVE = 'CAMBIA_ESTA_CLAVE';
 const HOJA = 'Sesiones';
 const ZONA = 'America/Bogota';
 const COLUMNAS = ['id', 'inicio', 'fin', 'fecha', 'etiqueta', 'minutos_planeados', 'minutos_reales', 'resultado', 'fuente', 'especie',
@@ -80,5 +83,26 @@ function hoja_() {
 }
 
 const toMs_ = (v) => (v instanceof Date ? v.getTime() : Number(new Date(v)) || 0);
-const clave_ = (e) => !!(e && e.parameter && e.parameter.k === CLAVE);
+const clave_ = (e) => !!(e && e.parameter && e.parameter.k && e.parameter.k === clave());
+
+// La clave secreta se genera sola la primera vez y queda guardada en las propiedades del script.
+function clave() {
+  const p = PropertiesService.getScriptProperties();
+  let k = p.getProperty('CLAVE');
+  if (!k) { k = Utilities.getUuid().replace(/-/g, ''); p.setProperty('CLAVE', k); }
+  return k;
+}
+
+// Ejecútala una vez: prepara la hoja «Sesiones» y la clave.
+function instalar() {
+  hoja_();
+  clave();
+  Logger.log('Listo. Ahora implementa como aplicación web y ejecuta «mostrarUrl».');
+}
+
+// Muestra la URL que se pega en Arraigo (Menú → Sincronizar con Google Drive).
+function mostrarUrl() {
+  const url = ScriptApp.getService().getUrl();
+  Logger.log(url ? url + '?k=' + clave() : 'Aún no hay implementación web: Implementar → Nueva implementación → Aplicación web.');
+}
 const salida_ = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);

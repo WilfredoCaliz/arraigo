@@ -45,7 +45,7 @@ Yo → «Experimentos». Pon a prueba una idea con tus propias sesiones de una e
 - **Avance:** «Te presentaste N veces» y la tasa de éxito por condición, con los abandonos incluidos. El 30 es el umbral para concluir, no una racha que defender.
 - **Ajustes (revisión semanal):** en cada experimento puedes anotar un ajuste por pieza del ciclo (señal, anhelo, respuesta, recompensa, importancia, identidad u otro). **No cambian el experimento en curso.** Al crear el siguiente, la app te pregunta uno por uno si lo aplica; los que no decidas siguen pendientes, y el nuevo experimento muestra los que aplicaste.
 - **Cerrar** un experimento lo archiva con sus sesiones y sus ajustes.
-- **Hoja de Google:** las sesiones de un experimento llevan las columnas `experimento` y `condicion`. Para verlas, actualiza el código del receptor (`receptor/Receptor.gs`) en Apps Script e implementa una versión nueva; con el receptor anterior la sincronización sigue funcionando sin esas columnas.
+- **Hoja de Google:** las sesiones de un experimento llevan las columnas `experimento` y `condicion`. El receptor ya está actualizado (versión 2 de la implementación, misma URL). Para futuras actualizaciones: Implementar → Administrar las implementaciones → editar → Nueva versión; así la URL no cambia.
 
 ## Sonidos de sesión
 
