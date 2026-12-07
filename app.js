@@ -18,7 +18,9 @@ AR.setSeed(settings.seed);
 AR.setVerbs(cfg.verbs);
 AR.setWeights(settings.weights);
 if (!cfg.tag && cfg.firstTag) cfg.tag = cfg.firstTag;
-const hist = () => read(K.hist, []);
+// Una fila sin «sel» (copia editada a mano o dañada) tumbaría el pronóstico y la pantalla al abrir: se ignora al leer.
+const usableRow = (h) => !!h && typeof h === 'object' && !!h.sel && typeof h.sel === 'object' && !Array.isArray(h.sel);
+const hist = () => { const v = read(K.hist, []); return Array.isArray(v) ? v.filter(usableRow) : []; };
 const saveCfg = (patch) => { cfg = { ...cfg, ...patch }; write(K.cfg, cfg); };
 const saveSettings = (patch) => { settings = { ...settings, ...patch }; write(K.settings, settings); AR.setSeed(settings.seed); };
 const savePlaces = (list) => { places = list; write(K.places, places); };
@@ -1023,17 +1025,49 @@ async function exportBackup() {
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+/* Antes de restaurar se revisa cada sesión de la copia. Restaurar reemplaza lo que hay en el teléfono: una fila dañada
+   dejaría la app sin abrir y, además, se perdería el historial actual. Si algo falla, no se toca nada. */
+const FROM_OK = new Set(['E', 'F', 'R']);
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+function rowProblem(h) {
+  if (!isObj(h)) return 'no es una sesión';
+  if (!isObj(h.sel)) return 'le faltan la etiqueta, la duración y el lugar';
+  if (!Number.isFinite(h.at)) return 'la hora en que terminó no es válida';
+  if (typeof h.ok !== 'boolean') return 'no dice si se completó';
+  if (h.from != null && !FROM_OK.has(h.from)) return 'el estado de partida no es E, F ni R';
+  if (h.sel.dur != null && !(Number.isFinite(h.sel.dur) && h.sel.dur > 0)) return 'la duración no es un número de minutos';
+  return null;
+}
+// Devuelve null si la copia se puede restaurar, o el motivo para no hacerlo.
+function backupProblem(obj) {
+  if (!isObj(obj) || obj.app !== 'arraigo' || !isObj(obj.data)) return 'Ese archivo no es una copia de Arraigo.';
+  const parsed = (k) => { const s = obj.data[k]; if (s === undefined) return { none: true }; if (typeof s !== 'string') return { bad: true }; try { return { v: JSON.parse(s) }; } catch (e) { return { bad: true }; } };
+  const h = parsed(K.hist);
+  if (h.bad || (!h.none && !Array.isArray(h.v))) return 'El historial de esta copia está dañado. No la restauré: tu historial sigue igual.';
+  const rows = h.none ? [] : h.v, bad = [];
+  rows.forEach((r, i) => { const why = rowProblem(r); if (why) bad.push([i + 1, why]); });
+  if (bad.length) return `Esta copia tiene ${bad.length.toLocaleString('es-CO')} ${bad.length === 1 ? 'sesión dañada' : 'sesiones dañadas'} (la n.º ${bad[0][0].toLocaleString('es-CO')}: ${bad[0][1]}). No la restauré: tu historial sigue igual.`;
+  for (const [k, want] of [[K.cfg, isObj], [K.settings, isObj], [K.places, Array.isArray]]) {
+    const p = parsed(k);
+    if (p.bad || (!p.none && !want(p.v))) return 'Los ajustes de esta copia están dañados. No la restauré: tu historial sigue igual.';
+  }
+  return null;
+}
 function importBackupText(text) {
   let obj;
   try { obj = JSON.parse(text); } catch (e) { obj = null; }
-  if (!obj || obj.app !== 'arraigo' || !obj.data || typeof obj.data !== 'object') { ui.notice = 'Ese archivo no es una copia de Arraigo.'; go('c1'); return; }
-  let n = 0; try { n = JSON.parse(obj.data[K.hist] || '[]').length; } catch (e) {}
+  const problem = backupProblem(obj);
+  if (problem) { ui.restore = null; ui.notice = esc(problem); go('c1'); return; }
+  const n = obj.data[K.hist] === undefined ? 0 : JSON.parse(obj.data[K.hist]).length;
   const m = hist().length, when = obj.at ? new Date(obj.at).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : 'sin fecha';
   ui.restore = obj;
   ui.notice = `La copia del ${esc(when)} tiene <b>${n.toLocaleString('es-CO')}</b> ${n === 1 ? 'sesión' : 'sesiones'}. Si la restauras, reemplaza el historial de este teléfono (${m.toLocaleString('es-CO')} ${m === 1 ? 'sesión' : 'sesiones'}) y tus ajustes. La conexión con tu hoja de Google se mantiene.<div class="grid2" style="margin-top:10px"><button class="btn ghost" data-act="hideNotice">Cancelar</button><button class="btn" data-act="restoreBackup">Restaurar</button></div>`;
   go('c1');
 }
 function restoreBackup(obj) {
+  // Se vuelve a revisar justo antes de borrar: nada se borra si la copia no se puede restaurar.
+  const problem = backupProblem(obj);
+  if (problem) { ui.restore = null; ui.notice = esc(problem); render(); return; }
   const keep = new Set([K.sync]), drop = [];
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('arraigo.') && !keep.has(k)) drop.push(k); }
   try {

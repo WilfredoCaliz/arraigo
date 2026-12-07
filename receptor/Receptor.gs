@@ -100,6 +100,15 @@ function instalar() {
   Logger.log('Listo. Ahora implementa como aplicación web y ejecuta «mostrarUrl».');
 }
 
+// Cambia la clave secreta: úsala si la URL se compartió o quedó a la vista (un chat, una captura de pantalla).
+// La clave anterior deja de servir al instante. No hace falta volver a implementar: pega en Arraigo la URL nueva
+// que muestra el registro de ejecución (Menú → Sincronizar con Google Drive).
+function rotarClave() {
+  PropertiesService.getScriptProperties().deleteProperty('CLAVE');
+  clave();
+  mostrarUrl();
+}
+
 // Muestra la URL que se pega en Arraigo (Menú → Sincronizar con Google Drive).
 function mostrarUrl() {
   const url = ScriptApp.getService().getUrl();

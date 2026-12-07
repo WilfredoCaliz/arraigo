@@ -90,11 +90,13 @@ En «Bosque y estadísticas», la tarjeta **¿Acierta el pronóstico?** pronosti
 
 ## Copia de seguridad
 
-Yo → «Datos y copias» → «Exportar copia de seguridad» guarda un archivo JSON con tu historial, ajustes, lugares, etiquetas y bitácora (no incluye la URL del receptor, que lleva tu clave). Yo → «Datos y copias» → «Restaurar una copia» lo carga en otro teléfono o tras borrar datos; antes de reemplazar, la app te muestra cuántas sesiones trae y te pide confirmar. Si el teléfono no deja guardar (almacenamiento lleno), la app lo avisa en pantalla.
+Yo → «Datos y copias» → «Exportar copia de seguridad» guarda un archivo JSON con tu historial, ajustes, lugares, etiquetas y bitácora (no incluye la URL del receptor, que lleva tu clave). Yo → «Datos y copias» → «Restaurar una copia» lo carga en otro teléfono o tras borrar datos; antes de reemplazar, revisa cada sesión de la copia, te muestra cuántas trae y te pide confirmar. Si alguna está dañada (por ejemplo, un archivo editado a mano), no restaura nada y te dice cuál: tu historial sigue igual. Si el teléfono no deja guardar (almacenamiento lleno), la app lo avisa en pantalla.
 
 ## Sincronizar con Google Drive
 
 Yo → «Datos y copias» → «Google Drive». Pega la URL del receptor (Apps Script vinculado a tu hoja «Arraigo — historial de sesiones», ver `receptor/Receptor.gs`) con su clave `?k=…`. Desde ahí, cada sesión —las de Arraigo y las importadas de Forest— se envía a la hoja «Sesiones»; sin internet espera y se envía al volver la conexión. Si cambias una etiqueta, el chequeo o el motivo, la fila se actualiza en vez de duplicarse. La URL se guarda solo en el teléfono: no está en este repositorio.
+
+**Si la URL se compartió o quedó a la vista** (un chat, una captura de pantalla), cambia la clave: pega en Apps Script la versión actual de `receptor/Receptor.gs`, guarda y ejecuta `rotarClave`. La clave anterior deja de servir al instante y el registro de ejecución muestra la URL nueva; en Yo → «Datos y copias» → «Google Drive», toca «Desconectar», confirma y pega la URL nueva. No hace falta volver a implementar. Las sesiones que no se pudieron enviar mientras tanto siguen en el teléfono y se envían al reconectar, sin duplicar filas.
 
 ## Datos
 
