@@ -101,17 +101,22 @@ function instalar() {
 }
 
 // Cambia la clave secreta: úsala si la URL se compartió o quedó a la vista (un chat, una captura de pantalla).
-// La clave anterior deja de servir al instante. No hace falta volver a implementar: pega en Arraigo la URL nueva
-// que muestra el registro de ejecución (Menú → Sincronizar con Google Drive).
+// La clave anterior deja de servir al instante y no hace falta volver a implementar. Después, en Arraigo
+// (Yo → Datos y copias → Google Drive): Desconectar y pegar la URL nueva que indica el registro de ejecución.
 function rotarClave() {
   PropertiesService.getScriptProperties().deleteProperty('CLAVE');
   clave();
   mostrarUrl();
 }
 
-// Muestra la URL que se pega en Arraigo (Menú → Sincronizar con Google Drive).
+// Muestra la URL que se pega en Arraigo (Yo → Datos y copias → Google Drive).
+// Ejecutada desde el editor, getUrl() suele dar la URL de prueba (termina en /dev), que no sirve para Arraigo.
+// En ese caso muestra la clave y dónde está la URL /exec a la que se le añade.
 function mostrarUrl() {
   const url = ScriptApp.getService().getUrl();
-  Logger.log(url ? url + '?k=' + clave() : 'Aún no hay implementación web: Implementar → Nueva implementación → Aplicación web.');
+  if (!url) { Logger.log('Aún no hay implementación web: Implementar → Nueva implementación → Aplicación web.'); return; }
+  if (/\/exec$/.test(url)) { Logger.log(url + '?k=' + clave()); return; }
+  Logger.log('Clave: ' + clave());
+  Logger.log('La URL para Arraigo es la de «App web» en Implementar → Administrar las implementaciones (termina en /exec), seguida de ?k= y esta clave. La que termina en /dev no sirve para Arraigo.');
 }
 const salida_ = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);

@@ -86,6 +86,20 @@ broken.forEach(([name, text, why]) => {
   ok(r && r.w && r.n > 0 && ms < 20000, `tune con 3.000 sesiones: ${ms.toLocaleString('es-CO')} ms (límite 20.000)`); }
 
 // 5 receptor: rotarClave() cambia la clave y la anterior deja de servir
+const receptor = (url) => { const props = {}, logs = [];
+  const ctx = vm.createContext({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
+    Utilities: { getUuid: () => require('crypto').randomUUID() },
+    Logger: { log: (x) => logs.push(String(x)) },
+    ScriptApp: { getService: () => ({ getUrl: () => url }) },
+    ContentService: { createTextOutput: (s) => ({ setMimeType: () => s }), MimeType: { JSON: 'json' } }
+  });
+  vm.runInContext(fs.readFileSync(R + 'receptor/Receptor.gs', 'utf8') + '\n;this.clave_ = clave_;', ctx);
+  return { ctx, props, logs }; };
+// Desde el editor, getUrl() suele dar la URL de prueba (/dev), que no sirve para Arraigo: se muestra la clave y dónde está la /exec.
+{ const { ctx, props, logs } = receptor('https://script.google.com/macros/s/DEV/dev');
+  ctx.rotarClave();
+  ok(logs.includes('Clave: ' + props.CLAVE) && logs.some((l) => /termina en \/exec/.test(l)) && !logs.some((l) => /\/dev\?k=/.test(l)), 'con URL /dev: muestra la clave y dónde está la URL /exec, nunca una URL /dev con clave'); }
 { const props = {}, logs = [];
   const ctx = vm.createContext({
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
