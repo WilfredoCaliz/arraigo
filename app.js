@@ -12,7 +12,8 @@ const startOf = (h) => h.start || (h.at - (h.elapsed || 0));
 
 const DEFAULT_CFG = { tag: 'Estudiando', dur: 60, sp: 'Guayacán', place: 'Biblioteca', placeAuto: true, firstTag: null, customTags: [], deep: true };
 let cfg = { ...DEFAULT_CFG, ...read(K.cfg, {}) };
-let settings = { seed: true, installHidden: false, ...read(K.settings, {}) };
+// Los datos de ejemplo vienen apagados: se encienden en Yo → «Datos y copias».
+let settings = { seed: false, installHidden: false, ...read(K.settings, {}) };
 let places = read(K.places, null) || AR.DEMO_PLACES.map((name) => ({ name }));
 AR.setSeed(settings.seed);
 AR.setVerbs(cfg.verbs);
@@ -179,6 +180,24 @@ function adviceHtml(adv, strong) {
   const out = `${where}, tu pronóstico sería ${b(adv.sg.P)}${adv.placeCh.v && places.some((p) => p.name === adv.placeCh.v && p.lat != null) ? '' : ' (ese lugar aún no tiene ubicación guardada)'}.`;
   return adv.apply ? out + ` Sin cambiar de lugar, con ${adv.durCh.label} sube a ${b(adv.apply.P)}.` : out;
 }
+/* Pronóstico bajo: la app no da un veredicto («40 % de éxito»), sino qué hacer. Primero, lo que hace la sesión más
+   fácil (con las mismas reglas del consejo); después, el plan «Si…, entonces…», que se guarda con la sesión como nota.
+   Con un experimento activo en la etiqueta no se pide el plan: la condición del experimento decide cómo te preparas. */
+const LOW_PLAN_PH = 'Si me llega un mensaje, entonces lo dejo para el final de la sesión.';
+function easierHtml(adv) {
+  if (!adv || !adv.sg) return '';
+  if (adv.apply && adv.apply.changes.length === adv.sg.changes.length) return `Más fácil si cambias ${changeText(adv.sg.changes)}.`;
+  const out = `En ${esc(adv.placeCh.label)}${adv.durCh ? ' y con ' + adv.durCh.label : ''} sería más fácil.`;
+  return adv.apply ? out + ` Sin cambiar de lugar, ayuda cambiar ${changeText(adv.apply.changes)}.` : out;
+}
+function lowPrep(c) {
+  const adv = advice(c.sel, c.from, c.h), x = expFor(c.tag);
+  const fix = adv.apply ? `<button class="btn warn" data-act="applyFix">Aplicar: ${changeText(adv.apply.changes)}</button>` : '';
+  const plan = x ? `<div class="muted">Tu experimento «${esc(x.name)}» decide cómo te preparas hoy.</div>`
+    : `<label class="col" style="gap:6px"><span style="font-size:13px;color:#F5D9CF">Escribe tu plan antes de plantar:</span><textarea class="input" id="lowPlan" rows="2" maxlength="200" aria-label="Mi plan si–entonces" placeholder="${LOW_PLAN_PH}">${esc(ui.lowPlan || '')}</textarea></label>`;
+  return `<div class="card warn" style="gap:10px"><div style="font-size:14px;line-height:1.45;color:#F5D9CF"><strong>Sesión difícil.</strong> ${easierHtml(adv) || 'Prepárala antes de empezar.'}</div>${fix}${plan}</div>`;
+}
+const engineName = (h) => (AR.engine(h).mode === 'logit' ? 'regresión logística' : 'Markov');
 
 /* ───────── Pantallas ───────── */
 function screenC1() {
@@ -220,13 +239,15 @@ function screenC1() {
   </div>
   <div class="card">
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">
-      <div class="col" style="gap:4px"><div class="label">Pronóstico de Markov</div><div class="muted">Vienes de <span style="color:${fromColor};font-weight:600">${c.from} · ${AR.STATES[c.from]}</span></div></div>
-      <div style="text-align:right"><div class="big-num" style="font-size:40px;font-weight:700;color:${c.pct >= TH ? 'var(--ok)' : 'var(--ko)'}">${pc(c.pct)}</div><div class="muted" style="margin-top:4px">de éxito · ${pc(100 - c.pct)} de abandono</div></div>
+      <div class="col" style="gap:4px"><div class="label">Pronóstico · ${engineName(c.h)}</div><div class="muted">Vienes de <span style="color:${fromColor};font-weight:600">${c.from} · ${AR.STATES[c.from]}</span></div></div>
+      ${c.pct >= TH ? `<div style="text-align:right"><div class="big-num" style="font-size:40px;font-weight:700;color:var(--ok)">${pc(c.pct)}</div><div class="muted" style="margin-top:4px">de éxito · ${pc(100 - c.pct)} de abandono</div></div>`
+        : `<div style="text-align:right"><div class="big-num" style="font-size:24px;font-weight:700;color:var(--ko)">Sesión difícil</div><div class="muted" style="margin-top:4px">Prepárala antes de plantar</div></div>`}
     </div>
-    <div class="bar"><div style="width:${c.pct}%;background:${c.pct >= TH ? 'var(--ok)' : 'var(--ko)'}"></div></div>
-    <div class="col" style="gap:4px">${c.f.contribs.map((x) => { const w = Math.min(Math.round(Math.abs(x.d) * 55), 60); return `<div class="contrib"><div style="color:var(--tx2)">${x.name}</div><div class="diverge"><div class="half" style="justify-content:flex-end"><div style="height:8px;border-radius:4px 0 0 4px;width:${x.d < 0 ? w : 0}px;background:var(--ko)"></div></div><div class="axis"></div><div class="half"><div style="height:8px;border-radius:0 4px 4px 0;width:${x.d > 0 ? w : 0}px;background:var(--ok)"></div></div></div><div class="v">${x.known ? pc(pct(x.p)) : 'sin historial'}</div></div>`; }).join('')}</div>
+    ${c.pct >= TH ? `<div class="bar"><div style="width:${c.pct}%;background:var(--ok)"></div></div>` : ''}
+    <div class="col" style="gap:4px">${c.f.contribs.map((x) => { const w = Math.min(Math.round(Math.abs(x.d) * 55), 60); return `<div class="contrib"><div style="color:var(--tx2)">${x.name}</div><div class="diverge"><div class="half" style="justify-content:flex-end"><div style="height:8px;border-radius:4px 0 0 4px;width:${x.d < 0 ? w : 0}px;background:var(--ko)"></div></div><div class="axis"></div><div class="half"><div style="height:8px;border-radius:0 4px 4px 0;width:${x.d > 0 ? w : 0}px;background:var(--ok)"></div></div></div><div class="v">${x.known ? pc(pct(x.p)) : x.few ? 'pocos datos' : 'sin historial'}</div></div>`; }).join('')}</div>
     <div class="muted">Verde ayuda · naranja resta · umbral ${pc(TH)}${AR.seed() ? ' · incluye datos de ejemplo' : ''}</div>
   </div>
+  ${c.pct < TH ? lowPrep(c) : ''}
   ${quickPlant(c)}
 </section>`;
 }
@@ -250,7 +271,6 @@ function createRow(act, aria, ph, max) {
 
 function screenC2() {
   const c = context();
-  const adv = c.pct < TH ? advice(c.sel, c.from, c.h) : null, sg = adv && adv.sg;
   const showNew = cfg.placeAuto && gps.status === 'ok' && !c.ap.place;
   const chips = placeNames().map((p) => chip(p, c.ap.place === p, 'pickPlace', p)).join('');
   return `<section class="screen" style="gap:14px">
@@ -270,8 +290,8 @@ function screenC2() {
   <div class="card" style="flex-direction:row;align-items:center;gap:12px;border-radius:14px;padding:12px 14px">${I.clock.replace('width="14" height="14"', 'width="18" height="18"')}<div class="col grow" style="gap:2px"><span style="font-size:13px;font-weight:600">Hora de inicio: ${hhmm(c.now)} · ${band(c.now)}</span><span class="muted">Se registra sola al plantar</span></div></div>
   ${soundCard()}
   ${expCard(c.tag)}
-  ${sg ? `<div class="card warn"><div style="font-size:14px;line-height:1.45;color:#F5D9CF">Pronóstico de <strong>${pc(c.pct)}</strong>. ${adviceHtml(adv)}</div>${adv.apply ? `<button class="btn warn" data-act="applyFix">${adv.apply.changes.length === sg.changes.length ? 'Aplicar sugerencia' : 'Aplicar duración · ' + pc(pct(adv.apply.P))}</button>` : ''}</div>` : ''}
-  <button class="btn big cta" data-act="plant">${(expNeedsVis(c.tag) ? 'Visualizar y plantar' : '') || (c.pct >= TH ? 'Plantar · ' + pc(c.pct) + ' de éxito' : 'Plantar de todos modos')}</button>
+  ${c.pct < TH ? lowPrep(c) : ''}
+  <button class="btn big cta" data-act="plant">${(expNeedsVis(c.tag) ? 'Visualizar y plantar' : '') || (c.pct >= TH ? 'Plantar · ' + pc(c.pct) + ' de éxito' : 'Plantar')}</button>
 </section>`;
 }
 
@@ -466,7 +486,7 @@ function screenLose() {
   <div class="card" style="border-radius:16px;padding:14px 16px">
     <div class="row" style="justify-content:space-between"><span class="label">Tu grafo aprendió</span><span class="pill" style="padding:4px 10px;background:#2A1F1A;color:var(--ko);font-size:12px;font-weight:600">Nuevo estado: F</span></div>
     <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;font-size:13px;font-variant-numeric:tabular-nums">${[row('dur', sel.dur, AR.DUR.label[AR.bucket(sel.dur)]), ...(sel.place ? [row('place', sel.place, sel.placeName)] : [])].map(([a, b, c]) => `<span style="color:var(--tx2)">${esc(a)}</span><span style="color:var(--mut)">${b}</span><span style="color:var(--ko);font-weight:600">${ARW} ${c}</span>`).join('')}</div>
-    <div style="font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line)">Próxima sesión: con la misma configuración, tu pronóstico es <strong style="color:${okCol(P)}">${pc(pct(P))}</strong>.${sg ? ' ' + adviceHtml(adv, okCol) : ''}</div>
+    <div style="font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line)">${pct(P) >= TH ? `Próxima sesión: con la misma configuración, tu pronóstico es <strong style="color:${okCol(P)}">${pc(pct(P))}</strong>.${sg ? ' ' + adviceHtml(adv, okCol) : ''}` : `Próxima sesión: viene difícil con la misma configuración.${sg ? ' ' + easierHtml(adv) : ''} Antes de plantar, escribe tu plan «Si…, entonces…».`}</div>
   </div>
   <div class="grid2 cta"><button class="btn ghost big" data-act="seeVotes">Ver mis votos</button><button class="btn big" style="font-size:14px;padding:0 10px" data-act="retry">${!ap ? 'Volver a intentar' : apPlace ? 'Intentar en ' + esc(apPlace.label) : 'Probar con ' + apDur.v + ' min'}</button></div>
 </section>`;
@@ -753,9 +773,11 @@ function heatWhere(c) {
   if (!h.length && !AR.seed()) return `<div class="muted">Cuando tengas sesiones, aquí verás tu pronóstico por duración y lugar.</div>`;
   const P = (d, pl) => AR.forecast({ ...c.sel, dur: AR.DUR.rep[d], place: pl }, c.from, h).P;
   const curD = AR.bucket(cfg.dur), curPl = c.ap.place;
+  // «Mejor» y «sugerida» solo marcan lugares donde la etiqueta ya ocurre (la misma regla del consejo).
+  const fits = (pl) => pl === curPl || AR.placeFits(c.tag, pl, h);
   let mark = null;
   if (c.pct < TH) { const adv = advice(c.sel, c.from, h); if (adv.sg) { const dc = adv.sg.changes.find((x) => x.k === 'dur'), plc = adv.sg.changes.find((x) => x.k === 'place'); mark = { d: dc ? AR.bucket(dc.v) : curD, pl: plc ? plc.v : curPl, t: 'sugerida' }; } }
-  else { let b = null; durs.forEach((d) => pls.forEach((pl) => { const p = P(d, pl); if (!b || p > b.p) b = { d, pl, p }; })); mark = { d: b.d, pl: b.pl, t: 'mejor' }; }
+  else { let b = null; durs.forEach((d) => pls.filter(fits).forEach((pl) => { const p = P(d, pl); if (!b || p > b.p) b = { d, pl, p }; })); mark = b ? { d: b.d, pl: b.pl, t: 'mejor' } : null; }
   const sel = ui.hmCell && durs.includes(ui.hmCell.d) && pls.includes(ui.hmCell.pl) ? ui.hmCell : null;
   const head = durs.map((d) => `<span class="colh">${{ '25': '≤25 min', '45': '30–45', '60': '50–60', '90': '65+ min' }[d]}</span>`).join('');
   const rows = pls.map((pl) => `<div class="hm hm4"><span class="lab"${pl === curPl ? ' style="color:var(--tx);font-weight:600"' : ''}>${esc(pl)}</span>${durs.map((d) => {
@@ -769,7 +791,7 @@ function heatWhere(c) {
     const p = pct(P(sel.d, sel.pl)), same = sel.pl === curPl, here = !same && gpsAt(sel.pl), lbl = AR.DUR.label[sel.d];
     const isCur = same && sel.d === curD;
     const pDur = pct(AR.forecast({ ...c.sel, dur: AR.DUR.rep[sel.d] }, c.from, h).P);
-    det = `<div class="card dashed" style="gap:8px"><div style="font-size:13px;line-height:1.5">${isCur ? `Es tu configuración actual: ${pc(p)}.` : `En ${esc(sel.pl)} con ${lbl}, tu pronóstico sería <b>${pc(p)}</b>.`}${!same && !here ? ` Para plantar en ${esc(sel.pl)} tienes que estar allí: el GPS lo confirma.` : ''}</div>`
+    det = `<div class="card dashed" style="gap:8px"><div style="font-size:13px;line-height:1.5">${isCur ? `Es tu configuración actual: ${pc(p)}.` : `En ${esc(sel.pl)} con ${lbl}, tu pronóstico sería <b>${pc(p)}</b>.`}${!same && !here ? ` Para plantar en ${esc(sel.pl)} tienes que estar allí: el GPS lo confirma.` : ''}${fits(sel.pl) ? '' : ` Aún no tienes ${AR.PLACE_MIN} sesiones${c.tag ? ' de ' + esc(c.tag) : ''} en ${esc(sel.pl)}: la app no te lo recomienda.`}</div>`
       + (isCur ? '' : same || here ? `<button class="btn" data-act="hmUse" data-arg="${same ? 'dur' : 'both'}">Usar ${same ? lbl : lbl + ' en ' + esc(sel.pl)} · ${pc(p)}</button>`
         : sel.d !== curD ? `<button class="btn ghost" data-act="hmUse" data-arg="dur">Usar solo ${lbl} aquí · ${pc(pDur)}</button>` : '') + '</div>';
   }
@@ -823,6 +845,14 @@ function screenForest() {
 const dec = (x, d = 3) => x.toLocaleString('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d });
 const wTxt = (w) => AR.PARAMS.map((k) => AR.NAMES[k] + ' ' + dec(w[k], 2).replace(/,?0+$/, '').replace(/,$/, '')).join(' · ');
 let btCache = null;
+// Qué motor da el pronóstico y por qué (ver la regresión logística en model.js).
+function engineText(e) {
+  const g = e.gate, num = (n) => n.toLocaleString('es-CO');
+  if (e.mode === 'logit') return `Motor en uso: <b>regresión logística</b>. En tus ${num(g.nTest)} sesiones más recientes su error es <b style="color:var(--ok)">${dec(g.lr)}</b>, frente a ${dec(g.mk)} del motor de Markov. La tabla de arriba es la de Markov.`;
+  if (g.why === 'seed') return 'Motor en uso: Markov. La regresión logística no se usa con los datos de ejemplo activados.';
+  if (g.why === 'brier') return `Motor en uso: Markov. La regresión logística aún no acierta más en tus sesiones recientes (error ${dec(g.lr)} frente a ${dec(g.mk)}).`;
+  return `Motor en uso: Markov. La regresión logística se activa con al menos ${AR.LR.epv} sesiones del resultado menos frecuente por cada peso que estima${g.epv != null ? ` (hoy hay ${dec(g.epv, 1)})` : ''} y si acierta más que Markov.`;
+}
 function accuracyCard() {
   const list = [...hist()].sort((a, b) => startOf(a) - startOf(b)), sig = list.length + ':' + JSON.stringify(AR.W);
   if (!btCache || btCache.sig !== sig) btCache = { sig, r: AR.backtest(list) };
@@ -840,7 +870,8 @@ function accuracyCard() {
     <div style="font-size:14px;line-height:1.5">Probé el pronóstico con tus ${r.n.toLocaleString('es-CO')} sesiones, cada una pronosticada solo con las anteriores. Error medio (Brier): <b style="color:${better ? 'var(--ok)' : 'var(--ko)'}">${dec(r.brier)}</b>; sin etiqueta, duración, lugar ni hora sería ${dec(r.base)}. Más bajo es mejor.</div>
     <div class="col" style="gap:6px"><div class="label" style="${g4};font-size:12px"><span>Tramo</span><span style="text-align:right">Dijo</span><span style="text-align:right">Pasó</span><span style="text-align:right">Sesiones</span></div>${rows}</div>
     <div class="muted">Un pronóstico bien calibrado acierta en la misma proporción que promete (verde: a 10 puntos o menos).</div>
-    <div class="muted">Pesos en uso: ${esc(wTxt(AR.W))}${custom ? ' (ajustados)' : ''}.</div>
+    <div style="font-size:13px;line-height:1.5;padding-top:8px;border-top:1px solid var(--line)">${engineText(AR.engine(list))}</div>
+    <div class="muted">Pesos en uso: ${esc(wTxt(AR.W))}${custom ? ' (ajustados)' : ''}${AR.engine(list).mode === 'logit' ? '. Solo cuentan para el motor de Markov' : ''}.</div>
     ${custom ? '<button class="btn link" data-act="resetW" style="align-self:flex-start;padding:0">Volver a los pesos originales</button>' : ''}
     ${tuneBox}
   </div>`;
@@ -1245,7 +1276,7 @@ function placeAlert() {
 function placeAlertText(pa) {
   const v = pa.tag && AR.verbOf(pa.tag);
   const usual = pa.usual ? `Aquí has sido alguien que ${v || pa.tag} ${pa.n === 1 ? 'una vez' : pa.n.toLocaleString('es-CO') + ' veces'}. ` : '';
-  return `${usual}Pronóstico${pa.tag ? ' para ' + pa.tag : ''}: ${pc(pa.pct)} de éxito.`;
+  return pa.pct >= TH ? `${usual}Pronóstico${pa.tag ? ' para ' + pa.tag : ''}: ${pc(pa.pct)} de éxito.` : `${usual}Sesión difícil${pa.tag ? ' para ' + pa.tag : ''}: prepárala con un plan antes de plantar.`;
 }
 function geoBanner() {
   const pa = placeAlert();
@@ -1494,7 +1525,7 @@ function screenVis() {
   </div>
   ${sceneDone ? '' : `<div class="big-num" style="font-size:72px;margin-top:12px" role="timer" aria-label="Segundos que quedan"><span id="visN">${left}</span></div>`}
   <div class="col" style="width:100%;gap:10px;margin-top:auto">
-    ${sceneDone ? `<button class="btn big cta" data-act="plant">Plantar · ${pc(c.pct)} de éxito</button>` : `<button class="btn ghost big" data-act="visSkip">${obs ? 'Pasar al obstáculo' : 'Plantar sin terminar la escena'}</button>`}
+    ${sceneDone ? `<button class="btn big cta" data-act="plant">${c.pct >= TH ? `Plantar · ${pc(c.pct)} de éxito` : 'Plantar'}</button>` :`<button class="btn ghost big" data-act="visSkip">${obs ? 'Pasar al obstáculo' : 'Plantar sin terminar la escena'}</button>`}
     <div class="muted">La sesión queda registrada en la condición ${esc(EXP_CONDS[p.cond].name)}${p.vis === true ? '' : p.vis ? ', con la escena marcada como incompleta' : `, con la escena marcada como incompleta si no terminas los ${secs}\u00A0s`}.</div>
   </div>
 </section>`;
@@ -1687,7 +1718,7 @@ function announceForecast() {
   annLast = { screen: scr, pct: p };
   if (!same || prev === p) return;
   clearTimeout(annTimer);
-  annTimer = setTimeout(() => { anuncio.textContent = `Pronóstico: ${pc(p)} de éxito${p < TH ? ', por debajo del umbral de ' + pc(TH) : ''}.`; }, 400);
+  annTimer = setTimeout(() => { anuncio.textContent = p >= TH ? `Pronóstico: ${pc(p)} de éxito.` : 'Sesión difícil: prepárala antes de plantar.'; }, 400);
 }
 
 function render() {
@@ -1735,7 +1766,9 @@ function plant() {
   const x = expFor(c.tag), xp = x ? expPending(x) : null;
   const exp = xp ? { id: x.id, cond: xp.cond, ...(expHasPlan(xp.cond) ? { plan: String(xp.plan).trim() } : {}), ...(expHasVis(xp.cond) ? { vis: xp.vis === true } : {}) } : null;
   const sel = { tag: c.tag, dur: cfg.dur, place: c.ap.place, hour: band(c.now), sp: cfg.sp, placeName: c.placeName };
-  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now), deep: cfg.deep !== false, sndSeed: hasSound() ? Sonido.newSeed() : null, exp });
+  // El plan de una «Sesión difícil» viaja con la sesión como nota (columna «nota» de la hoja).
+  const lowPlan = !x && c.pct < TH ? String(ui.lowPlan || '').trim() : '';
+  write(K.active, { from: c.from, sel, pct: c.pct, startAt: now, seen: now, hiddenAt: null, startTime: hhmm(c.now), deep: cfg.deep !== false, sndSeed: hasSound() ? Sonido.newSeed() : null, exp, ...(lowPlan ? { note: 'Si–entonces: ' + lowPlan } : {}) });
   go('plant');
   startTicker();
   holdScreen();
@@ -1746,6 +1779,8 @@ function finish(ok, elapsedMs, endAt) {
   if (!a) return;
   const at = Math.round(endAt || Date.now()), h = hist(), entry = { at, start: a.startAt, from: a.from, sel: a.sel, ok, elapsed: Math.round(elapsedMs), deep: a.deep !== false };
   if (a.pauseUsed || a.pauseAt) entry.paused = true;
+  if (a.note) entry.note = a.note;
+  ui.lowPlan = '';
   // Qué sonó en la sesión, con su semilla: permite repetirla y estudiar qué sonidos acompañan tus éxitos.
   if (hasSound() && a.sndSeed != null) { const st = Sonido.settings(); if (st.on && !a.sndOff) entry.snd = { tone: st.tone, elems: st.elems, seed: a.sndSeed, ...(st.noise ? { noise: st.noise } : {}) }; }
   // Experimento: la sesión queda en su condición, y la condición pendiente se libera para la siguiente.
@@ -2174,6 +2209,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'decl') ui.declDraft = e.target.value;
   if (e.target.id === 'syncUrl') ui.syncDraft = e.target.value;
   if (e.target.id === 'verbDraft') ui.verbDraft = e.target.value;
+  if (e.target.id === 'lowPlan') ui.lowPlan = e.target.value;
   if (e.target.id === 'expPlan') { expPatch({ plan: e.target.value }); if (ui.expErr && expPlanOk(e.target.value)) { ui.expErr = ''; const al = e.target.parentElement.querySelector('[role=alert]'); if (al) al.remove(); } }
   if (e.target.id === 'expName' && ui.expForm) ui.expForm.name = e.target.value;
   if (e.target.id === 'expHyp' && ui.expForm) ui.expForm.hyp = e.target.value;

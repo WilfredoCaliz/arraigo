@@ -14,7 +14,9 @@ const banner = (w) => w.document.querySelector('[data-act=geoPlant]') || w.docum
   gpsAt(w, 4.7, -74.05); w.E('render()');
   const t = w.text(), pa = JSON.parse(w.E('JSON.stringify(placeAlert())'));
   ok(/Estás en Biblioteca/.test(t) && /Aquí has sido alguien que estudia 3 veces/.test(t), 'reconoce el lugar y la identidad habitual (sin contar abandonos) · ' + w.E('placeAlertText(placeAlert())'));
-  ok(t.includes('Pronóstico para Estudiando: ' + pa.pct + ' % de éxito') && /Plantar · Estudiando/.test(t), 'muestra el pronóstico y el botón Plantar · ' + pa.pct + ' %');
+  // Bajo el 60 % no hay veredicto: «Sesión difícil» y qué hacer (v25).
+  ok(t.includes(pa.pct >= 60 ? 'Pronóstico para Estudiando: ' + pa.pct + ' % de éxito' : 'Sesión difícil para Estudiando: prepárala con un plan antes de plantar.') && /Plantar · Estudiando/.test(t), 'muestra el pronóstico y el botón Plantar · ' + pa.pct + ' %');
+  if (pa.pct < 60) ok(!t.includes(pa.pct + ' % de éxito'), 'con pronóstico bajo, la alerta no da el porcentaje como veredicto');
   ok(w.document.getElementById('anuncio').textContent.startsWith('Estás en Biblioteca.'), 'VoiceOver lo anuncia');
   w.document.getElementById('anuncio').textContent = ''; w.E('render()');
   ok(w.document.getElementById('anuncio').textContent === '', 'no lo repite en cada redibujo');

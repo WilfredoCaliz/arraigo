@@ -21,7 +21,8 @@ const noche = (win) => { const RD = win.Date, b = new RD(); b.setHours(21, 0, 0,
   gpsAt(w, 4.6, -74.08);
   w.E(`savePlaces([{name:'Biblioteca'},{name:'Oficina'},{name:'Escritorio'},{name:'Sofá', lat:4.6, lng:-74.08}]); saveCfg({tag:'Estudiando',dur:25}); go('c2');`);
   const t = w.text();
-  ok(/En Biblioteca, tu pronóstico sería 75/.test(t) && !/Aplicar sugerencia/.test(t), 'lugar no confirmado: texto sin botón · «' + (t.match(/Pronóstico de [^.]*\.[^.]*\.[^.]*\./) || [''])[0] + '»');
+  // Pronóstico bajo: «Sesión difícil» con qué hacer, sin el porcentaje como veredicto (v25).
+  ok(/Sesión difícil\. En Biblioteca sería más fácil/.test(t) && !/Aplicar: el lugar/.test(t) && !/Pronóstico de \d/.test(t), 'lugar no confirmado: texto sin botón · «' + (t.match(/Sesión difícil[^.]*\.[^.]*\./) || [''])[0] + '»');
   w.E('A.applyFix(); A.plant();');
   ok(w.E('read(K.active).sel.place') === 'Sofá' && w.E("places.find(p=>p.name==='Biblioteca').lat") == null, 'la sesión queda en Sofá y Biblioteca no recibe coordenadas'); }
 // 2b lugar + duración sin confirmar: botón aplica solo duración
@@ -34,13 +35,13 @@ const noche = (win) => { const RD = win.Date, b = new RD(); b.setHours(21, 0, 0,
     if (a && a.n === 2 && !found) found = { tag, dur, a };
   }
   if (found) { w.E(`saveCfg({tag:${JSON.stringify(found.tag)},dur:${found.dur}}); go('c2');`); const t = w.text();
-    ok(JSON.stringify(found.a.ap) === '["dur"]' && /Aplicar duración · \d+/.test(t), 'lugar+duración: el botón aplica solo la duración · ' + (t.match(/En Biblioteca[^]*?(Aplicar duración · \d+ %)/) || [''])[0].slice(0, 200));
+    ok(JSON.stringify(found.a.ap) === '["dur"]' && /Sin cambiar de lugar, ayuda cambiar la duración a/.test(t) && /Aplicar: la duración a/.test(t), 'lugar+duración: el botón aplica solo la duración · ' + (t.match(/Sesión difícil[^]*?Aplicar: la duración a \S+ min/) || [''])[0].slice(0, 200));
     w.E('A.applyFix()'); ok(w.E('context().ap.place') === 'Sofá' && w.E('cfg.dur') === 25, 'tras aplicar: cambia duración, no lugar');
   } else ok(false, 'no se encontró caso lugar+duración'); }
 // 3 lugar confirmado por GPS: botón y vuelve a automático
 { const w = boot({ 'arraigo.settings': { seed: true } }, noche); gpsAt(w, 4.7, -74.05);
   w.E(`savePlaces([{name:'Biblioteca', lat:4.7, lng:-74.05},{name:'Oficina'},{name:'Escritorio'},{name:'Sofá', lat:4.6, lng:-74.08}]); saveCfg({tag:'Estudiando',dur:25, place:'Sofá', placeAuto:false}); go('c2');`);
-  const t = w.text(); ok(/Para subir a 75 %, cambia el lugar a Biblioteca/.test(t) && /Aplicar sugerencia/.test(t), 'lugar confirmado: con botón');
+  const t = w.text(); ok(/Más fácil si cambias el lugar a Biblioteca/.test(t) && /Aplicar: el lugar a Biblioteca/.test(t), 'lugar confirmado: con botón');
   w.E('A.applyFix()'); ok(w.E('cfg.placeAuto') === true && w.E('context().ap.place') === 'Biblioteca', 'aplicar → lugar automático por GPS (Biblioteca)'); }
 // 3b GPS impreciso no asigna lugar
 { const w = boot({}); gpsAt(w, 4.7, -74.05, 1800);
