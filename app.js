@@ -442,6 +442,7 @@ function screenWin() {
   <div class="card vote">
     <div class="row" style="justify-content:space-between;gap:8px"><span class="row" style="gap:8px">${I.vote.replace(/14/g, '20')}<span class="label">Un voto más por</span></span>${comeback ? '<span class="pill ok-outline">Voto de regreso</span>' : ''}</div>
     <div class="who">${esc(whoPhrase(sel.tag))}</div>
+    ${sessTagLine()}
     <div class="col" style="gap:6px">
       <div class="row" style="justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums"><span style="color:var(--tx2)">Este mes: <b style="color:var(--tx)">${mv} ${mv === 1 ? 'voto' : 'votos'}</b> en ${mn} ${mn === 1 ? 'sesión' : 'sesiones'}</span><span style="color:var(--ok);font-weight:600">${pc(mp)}</span></div>
       <div class="bar"><div style="width:${mp}%;background:var(--ok)"></div></div>
@@ -475,6 +476,7 @@ function screenLose() {
   const rec = recovery(hist().slice(0, r.idx)), recP = rec.n ? Math.round(100 * rec.ok / rec.n) : null;
   return `<section class="screen">
   <div class="col" style="align-items:center;gap:6px;text-align:center"><div class="eyebrow" style="color:var(--ko)">Sesión abandonada · ${min < 1 ? 'menos de 1 min' : min + ' min'} de ${sel.dur}</div><h1 class="h1" style="font-size:30px">El árbol se secó</h1></div>
+  ${sessTagLine()}
   <div style="align-self:center;width:180px;height:180px;border-radius:50%;background:#1A1714;border:1px solid #3A302A;overflow:hidden"><svg width="180" height="180" viewBox="0 0 240 240" role="img" aria-label="Árbol seco con raíces cortas"><rect x="0" y="140" width="240" height="100" fill="#221D19"/><path d="M0 140 H240" stroke="#4A3D34" stroke-width="2"/><path d="M120 140 C116 152 106 160 94 166 M120 140 C124 154 134 160 146 166 M120 140 V172" stroke="#6E5A4C" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M120 140 V92 M120 112 L98 90 M120 104 L144 82 M98 90 L90 74 M144 82 L156 70 M120 92 L112 70" stroke="#7A6352" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div>
   <div style="font-size:15px;color:var(--tx2);text-align:center;line-height:1.5">No es un voto en contra de quien eres.<br>Es información sobre qué te sacó.</div>
   <div class="col" style="gap:8px"><div class="label">¿Qué te sacó de la sesión?</div><div class="row" style="flex-wrap:wrap">${reasons.map((x) => chip(x, r.reason === x, 'pickReason', x, 'ko')).join('')}</div></div>
@@ -807,11 +809,17 @@ function screenForest() {
   // Bosque: 1 casilla = 1 sesión, solo árboles vivos (círculo) y secos (cuadrado); sin semillas ni casillas vacías.
   // Con más de 72 sesiones, cada árbol vale N sesiones y la leyenda lo dice. Sin datos de ejemplo, en orden de llegada.
   const MAXC = 72, n = v + s, N = n > MAXC ? Math.ceil(n / MAXC) : 1, tv = Math.round(v / N), td = Math.min(MAXC - tv, Math.round(s / N));
-  let seq = [];
-  if (N === 1 && !AR.seed()) seq = ph.slice().sort((a, b) => a.at - b.at).map((x) => (x.ok ? 'a' : 'd'));
+  let seq = [], idx = [];
+  const tap = N === 1 && !AR.seed() && n > 0;
+  if (N === 1 && !AR.seed()) { const ord = h.map((x, i) => ({ x, i })).filter((o) => inPeriod(o.x.at, ui.per, now)).sort((a, b) => a.x.at - b.x.at); seq = ord.map((o) => (o.x.ok ? 'a' : 'd')); idx = ord.map((o) => o.i); }
   else { let ka = 0, kd = 0; for (let i = 0; i < tv + td; i++) { if (kd < td && (ka >= tv || (kd + 1) / td <= (ka + 1) / tv)) { seq.push('d'); kd++; } else { seq.push('a'); ka++; } } }
   let cells = '';
-  seq.forEach((t, i) => { const dead = t === 'd', sz = dead ? 10 : 14 + ((i * 7) % 3) * 2; cells += `<i><b style="width:${sz}px;height:${sz}px;${dead ? 'border-radius:2px;' : ''}background:${dead ? '#8C6B4F' : i % 3 ? '#7DDB8B' : i % 5 ? '#5FB870' : '#F2C94C'}"></b></i>`; });
+  seq.forEach((t, i) => {
+    const dead = t === 'd', sz = dead ? 10 : 14 + ((i * 7) % 3) * 2, b = `<b style="width:${sz}px;height:${sz}px;${dead ? 'border-radius:2px;' : ''}background:${dead ? '#8C6B4F' : i % 3 ? '#7DDB8B' : i % 5 ? '#5FB870' : '#F2C94C'}"></b>`;
+    if (!tap) { cells += `<i>${b}</i>`; return; }
+    const x = h[idx[i]];
+    cells += `<button class="tree${ui.sess && ui.sess.i === idx[i] ? ' sel' : ''}" data-act="sessOpen" data-arg="${idx[i]}" aria-label="${esc(x.sel.tag || 'Sin etiqueta')}, ${esc(sessWhen(x))}, ${dead ? 'seco' : 'vivo'}">${b}</button>`;
+  });
   const sw = (c, r, z) => `<span aria-hidden="true" style="display:inline-block;width:${z}px;height:${z}px;border-radius:${r};background:${c};margin-right:6px;vertical-align:middle"></span>`;
   const legend = n ? `<div class="muted forest-leg"><span>${sw('#7DDB8B', '50%', 12)}${tv} ${tv === 1 ? 'vivo' : 'vivos'}</span><span>${sw('#8C6B4F', '2px', 10)}${td} ${td === 1 ? 'seco' : 'secos'}</span><span class="forest-scale">${N === 1 ? '1 árbol = 1 sesión' : `1 árbol = ${N} sesiones (${n.toLocaleString('es-CO')} en el período)`}</span></div>` : '';
   const PAR = { Etiqueta: 'tag', 'Duración': 'dur', Lugar: 'place', Hora: 'hour' }, k = PAR[ui.par];
@@ -823,9 +831,11 @@ function screenForest() {
   const ctx = context();
   return `<section class="screen">
   <h1 class="h1" style="padding-top:4px">Bosque y estadísticas</h1>
+  ${sessBanner()}
   <div class="tabs">${['Día', 'Mes', 'Año'].map((p) => `<button class="tab ${ui.per === p ? 'on' : ''}" data-act="per" data-arg="${p}" aria-pressed="${ui.per === p}">${p}</button>`).join('')}</div>
-  <div class="forest" role="img" aria-label="Bosque: ${v} ${v === 1 ? 'sesión completada' : 'sesiones completadas'} y ${s} ${s === 1 ? 'abandonada' : 'abandonadas'}${N > 1 ? `; cada árbol representa ${N} sesiones` : ''}">${cells || '<span class="forest-empty">Aún no hay árboles en este período</span>'}</div>
+  <div class="forest" role="${tap ? 'group' : 'img'}" aria-label="Bosque: ${v} ${v === 1 ? 'sesión completada' : 'sesiones completadas'} y ${s} ${s === 1 ? 'abandonada' : 'abandonadas'}${N > 1 ? `; cada árbol representa ${N} sesiones` : ''}">${cells || '<span class="forest-empty">Aún no hay árboles en este período</span>'}</div>
   ${legend}
+  ${n && !AR.seed() ? `<div class="row forest-more"><span class="muted grow">${tap ? 'Toca un árbol para ver su sesión.' : 'Cada árbol reúne varias sesiones: ábrelas en la lista.'}</span><button class="btn link" data-act="go" data-arg="sessions">Ver ${n === 1 ? 'la sesión' : 'las ' + n.toLocaleString('es-CO') + ' sesiones'}</button></div>` : ''}
   <div class="tiles"><div class="tile"><b style="color:var(--ok)">${v.toLocaleString('es-CO')}</b><span>vivos</span></div><div class="tile"><b style="color:var(--ko)">${s}</b><span>secos</span></div><div class="tile"><b>${pc(v + s ? Math.round(100 * v / (v + s)) : 0)}</b><span>éxito</span></div><div class="tile"><b>${ui.per === 'Año' ? Math.floor(min / 60).toLocaleString('es-CO') + '\u00A0h' : hm(min)}</b><span>enfoque</span></div></div>
   ${votesSection(ph)}
   <div class="col" style="gap:4px"><h2 class="h2" style="font-size:20px">Mapa de calor</h2><div class="muted" style="font-size:13px">Cuánto completas con cada valor según cómo terminó tu sesión anterior · mismo modelo del pronóstico</div></div>
@@ -940,7 +950,7 @@ function screenDatos() {
 
 /* ───────── Barra de pestañas ─────────
    Plantar · Bosque · Yo, abajo, en la zona del pulgar. No aparece durante la sesión, en sus resultados ni en el paso 2. */
-const TAB_OF = { c1: 'c1', forest: 'forest', yo: 'yo', datos: 'yo', tags: 'yo', places: 'yo', journal: 'yo', exps: 'yo', remind: 'yo', sync: 'yo' };
+const TAB_OF = { c1: 'c1', forest: 'forest', sessions: 'forest', yo: 'yo', datos: 'yo', tags: 'yo', places: 'yo', journal: 'yo', exps: 'yo', remind: 'yo', sync: 'yo' };
 function tabBar() {
   const cur = TAB_OF[ui.screen];
   if (!cur) return '';
@@ -995,6 +1005,95 @@ function renameTag(from, to) {
   const a = read(K.active, null); if (a && a.sel.tag === from) write(K.active, { ...a, sel: { ...a.sel, tag: to } });
   const r = read(K.result, null); if (r && r.run && r.run.sel.tag === from) write(K.result, { ...r, run: { ...r.run, sel: { ...r.run.sel, tag: to } } });
   return changed;
+}
+
+/* ───────── Cambiar la etiqueta de una sesión ─────────
+   Solo después de terminarla (nunca durante): al completarla o abandonarla, y luego desde el Bosque o la lista.
+   No se cambian las sesiones de un experimento ni las importadas de Forest, y toda sesión lleva etiqueta.
+   Al guardar, votos y pronóstico se recalculan solos (leen el historial) y la fila de la hoja se actualiza
+   (su id sale de la hora de inicio, no de la etiqueta). */
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+function sessDay(d, now = new Date()) {
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return 'Hoy';
+  if (d.toDateString() === y.toDateString()) return 'Ayer';
+  const w = DIAS[d.getDay()];
+  return w[0].toUpperCase() + w.slice(1) + ' ' + d.getDate() + (d.getMonth() !== now.getMonth() || d.getFullYear() !== now.getFullYear() ? ' de ' + MESES[d.getMonth()] + (d.getFullYear() !== now.getFullYear() ? ' de ' + d.getFullYear() : '') : '');
+}
+const sessWhen = (x) => { const s = new Date(startOf(x)); return `${sessDay(s)} · ${hhmm(s)}–${hhmm(new Date(x.at))}`; };
+const sessMin = (x) => Math.max(0, Math.round((x.elapsed || 0) / 60000));
+function sessLock(x) {
+  if (!x) return '';
+  if (x.src === 'forest') return 'Viene de tu historial de Forest y conserva su etiqueta original.';
+  if (x.exp) return 'Es parte de un experimento: su etiqueta no se cambia, para no alterar sus resultados.';
+  return '';
+}
+const sessDot = (ok, z = 12) => `<span aria-hidden="true" class="sdot" style="width:${z}px;height:${z}px;border-radius:${ok ? '50%' : '3px'};background:${ok ? '#7DDB8B' : '#8C6B4F'}"></span>`;
+// Línea «Etiqueta: X · Cambiar» de las pantallas de sesión completada y abandonada.
+function sessTagLine() {
+  const r = read(K.result, null), x = r && hist()[r.idx];
+  if (!x || sessLock(x)) return '';
+  return `<button class="stag" data-act="sessOpen" data-arg="${r.idx}" data-step="pick"><span>Etiqueta: <b>${esc(x.sel.tag || 'Sin etiqueta')}</b></span><span class="stag-cta">Cambiar</span></button>${sessBanner()}`;
+}
+function sessBanner() {
+  const u = ui.sessUndo;
+  if (!u) return '';
+  return `<div class="banner sundo" role="status"><div class="grow">Esta sesión ahora es de <b>«${esc(u.to)}»</b>.</div><button class="btn link" data-act="sessUndo">Deshacer</button><button class="iconbtn" style="width:44px;height:44px;border:none;background:transparent" data-act="sessHideUndo" aria-label="Cerrar aviso">×</button></div>`;
+}
+function sessImpact(x, to) {
+  const from = x.sel.tag, d0 = new Date(startOf(x)), m = d0.getMonth(), y = d0.getFullYear();
+  const month = hist().filter((s) => { const d = new Date(startOf(s)); return d.getMonth() === m && d.getFullYear() === y; });
+  const c = (t) => { const l = month.filter((s) => s.sel.tag === t); return { v: l.filter((s) => s.ok).length, n: l.length }; };
+  const a = c(from), b = c(to), dv = x.ok ? 1 : 0, mes = MESES[m];
+  const row = (t, before, after) => `<div class="str"><span>${esc(whoPhrase(t))}</span><span>${before}</span><span class="snew">${after}</span></div>`;
+  return `<div class="card scard">
+    <div class="simp"><div class="str sth"><span>${mes[0].toUpperCase() + mes.slice(1)}</span><span>antes</span><span>después</span></div>${row(from, a.v + '/' + a.n, (a.v - dv) + '/' + (a.n - 1))}${row(to, b.v + '/' + b.n, (b.v + dv) + '/' + (b.n + 1))}<span class="muted">Votos / sesiones.${x.ok ? ' El voto pasa con la sesión.' : ' Se secó: no era un voto y sigue sin serlo.'}</span></div>
+    <div class="simp"><b>Pronóstico</b><span>Se recalcula el de «${esc(from)}» y el de «${esc(to)}».</span></div>
+  </div>`;
+}
+function sessSheet() {
+  const st = ui.sess, x = st && hist()[st.i];
+  if (!x) return '';
+  const grab = '<div class="sgrab" aria-hidden="true"></div>';
+  if (st.step !== 'pick') {
+    const xp = x.exp ? exps().find((e) => e.id === x.exp) : null;
+    const rows = [...(x.exp ? [['Experimento', (xp ? xp.name : 'Ya no existe') + (EXP_CONDS[x.cond] ? ' · ' + EXP_CONDS[x.cond].name : '')]] : []), ['Duración planeada', x.sel.dur + ' min'], ['Lugar', x.sel.placeName || 'Sin ubicación'], ['Franja', x.sel.hour || '—'], ['Origen', x.src === 'forest' ? 'Importada de Forest' : 'Arraigo']];
+    const lock = sessLock(x);
+    return `<div class="sscrim" data-act="sessClose"></div><div class="ssheet" role="dialog" aria-modal="true" aria-labelledby="sessTitle">${grab}
+  <div class="row" style="gap:12px">${sessDot(x.ok, 18)}<div class="col grow" style="gap:2px"><span class="muted" style="font-size:13px">${esc(sessWhen(x))}</span><span class="h2" id="sessTitle" style="font-size:20px">${x.ok ? `Vivió · ${sessMin(x)} min` : `Se secó a los ${sessMin(x)} min`}</span></div><button class="iconbtn" data-act="sessClose" aria-label="Cerrar">×</button></div>
+  <div class="card scard"><div class="skv stagrow"><span>Etiqueta</span><b>${esc(x.sel.tag || 'Sin etiqueta')}</b></div>${rows.map(([k, v]) => `<div class="skv"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
+  ${lock ? `<div class="slock" role="note">${I.lock}<span>${lock}</span></div>` : '<button class="btn big" data-act="sessChange">Cambiar etiqueta</button>'}
+</div>`;
+  }
+  const cur = x.sel.tag || null, pick = st.pick || cur, changed = !!pick && pick !== cur;
+  const tags = allTags();
+  if (st.pick && !tags.includes(st.pick)) tags.push(st.pick);
+  const chips = tags.map((t) => `<button class="chip ${pick === t ? 'on' : ''}${cur === t && pick !== t ? ' scur' : ''}" data-act="sessPick" data-arg="${esc(t)}" aria-pressed="${pick === t}">${esc(t)}${cur === t ? ' · actual' : ''}</button>`).join('');
+  return `<div class="sscrim" data-act="sessClose"></div><div class="ssheet" role="dialog" aria-modal="true" aria-labelledby="sessTitle">${grab}
+  <div class="row" style="gap:12px"><button class="iconbtn" data-act="sessBack" aria-label="Volver al detalle">${I.back}</button><div class="col grow" style="gap:2px"><span class="h2" id="sessTitle" style="font-size:20px">Cambiar etiqueta</span><span class="muted" style="font-size:13px">${esc(sessWhen(x))} · ${x.ok ? 'vivió' : 'se secó'}</span></div></div>
+  ${st.creating ? createRow('sessNewTag', 'Nombre de la nueva etiqueta', 'Ej.: Escribiendo') : `<div class="row" style="flex-wrap:wrap;gap:8px">${chips}<button class="chip add" data-act="sessCreate">+ Nueva etiqueta</button></div>`}
+  ${changed ? sessImpact(x, pick) : `<div class="muted" style="font-size:13px">Elige la etiqueta correcta. Solo cambia esta sesión; las demás${cur ? ` de «${esc(cur)}»` : ''} quedan igual.</div>`}
+  <div class="grid2"><button class="btn ghost" data-act="sessClose">Cancelar</button><button class="btn" data-act="sessSave"${changed ? '' : ' disabled'}>Guardar</button></div>
+</div>`;
+}
+function screenSessions() {
+  const h = hist(), now = new Date();
+  const ph = h.map((x, i) => ({ x, i })).filter((o) => inPeriod(o.x.at, ui.per, now)).sort((a, b) => b.x.at - a.x.at);
+  const lim = ui.sessLim || 60, shown = ph.slice(0, lim);
+  const groups = [];
+  shown.forEach((o) => { const d = new Date(startOf(o.x)), k = d.toDateString(); let g = groups[groups.length - 1]; if (!g || g.k !== k) groups.push((g = { k, d, rows: [] })); g.rows.push(o); });
+  const title = ui.per === 'Día' ? 'Sesiones de hoy' : 'Sesiones de ' + periodName(ui.per, now);
+  const sub = (x) => `${hhmm(new Date(startOf(x)))} · ${x.ok ? x.sel.dur + ' min' : 'se secó a los ' + sessMin(x) + ' min'} · ${esc(x.sel.placeName || 'Sin ubicación')}${x.src === 'forest' ? ' · Forest' : x.exp ? ' · experimento' : ''}`;
+  const list = groups.map((g) => { const dn = sessDay(g.d, now); return `<h2 class="sday">${dn}${dn === 'Hoy' || dn === 'Ayer' ? ' · ' + DIAS[g.d.getDay()] + ' ' + g.d.getDate() : ''}</h2><div class="card slist">${g.rows.map((o) => `<button class="srow" data-act="sessOpen" data-arg="${o.i}">${sessDot(o.x.ok)}<span class="col grow" style="gap:1px;min-width:0"><span class="t">${esc(o.x.sel.tag || 'Sin etiqueta')}</span><span class="s">${sub(o.x)}</span></span>${I.chev}</button>`).join('')}</div>`; }).join('');
+  return `<section class="screen">
+  <div class="row" style="gap:10px"><button class="iconbtn" data-act="go" data-arg="forest" aria-label="Volver al Bosque">${I.back}</button><h1 class="h2">${esc(title)}</h1></div>
+  ${sessBanner()}
+  <div class="tabs">${['Día', 'Mes', 'Año'].map((p) => `<button class="tab ${ui.per === p ? 'on' : ''}" data-act="per" data-arg="${p}" aria-pressed="${ui.per === p}">${p}</button>`).join('')}</div>
+  <div class="muted" style="font-size:13px">${ph.length ? `${ph.length.toLocaleString('es-CO')} ${ph.length === 1 ? 'sesión' : 'sesiones'}, de la más reciente a la más antigua. Toca una para ver su detalle o cambiar su etiqueta.` : 'Aún no hay sesiones en este período.'}</div>
+  ${list}
+  ${ph.length > lim ? `<button class="btn ghost" data-act="sessMore">Ver ${Math.min(120, ph.length - lim).toLocaleString('es-CO')} más</button>` : ''}
+</section>`;
 }
 
 /* ───────── Lugares ─────────
@@ -1693,7 +1792,7 @@ function noiseCard(st) {
     </div>`;
 }
 
-const SCREENS = { noise: screenNoise, yo: screenYo, datos: screenDatos, exps: screenExps, vis: screenVis, remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
+const SCREENS = { sessions: screenSessions, noise: screenNoise, yo: screenYo, datos: screenDatos, exps: screenExps, vis: screenVis, remind: screenRemind, c1: screenC1, c2: screenC2, plant: screenPlant, win: screenWin, lose: screenLose, forest: screenForest, tags: screenTags, sync: screenSync, sound: screenSound, law: screenLaw, journal: screenJournal, places: screenPlaces };
 const app = document.getElementById('app');
 
 /* ───────── Anuncios para VoiceOver ─────────
@@ -1725,14 +1824,16 @@ function render() {
   const keepScroll = ui._lastScreen === ui.screen ? window.scrollY : 0;
   // Si el foco estaba en un control con nombre (la duración, el volumen…), vuelve a él tras redibujar: así VoiceOver no salta al inicio.
   const ae = document.activeElement, focId = ae && ae.id && app.contains(ae) && ae.id !== 'draft' && ae.id !== 'decl' ? ae.id : null;
-  app.innerHTML = (storageFail ? `<div class="storefail" role="alert"><div class="grow">No pude guardar en este teléfono: el almacenamiento puede estar lleno. Exporta una copia de seguridad desde el menú para no perder tus sesiones.</div><button class="iconbtn" data-act="hideStorage" aria-label="Cerrar aviso">×</button></div>` : '') + SCREENS[ui.screen]() + tabBar();
+  app.innerHTML = (storageFail ? `<div class="storefail" role="alert"><div class="grow">No pude guardar en este teléfono: el almacenamiento puede estar lleno. Exporta una copia de seguridad desde el menú para no perder tus sesiones.</div><button class="iconbtn" data-act="hideStorage" aria-label="Cerrar aviso">×</button></div>` : '') + SCREENS[ui.screen]() + tabBar() + sessSheet();
   document.body.classList.toggle('has-tabbar', !!TAB_OF[ui.screen]);
   if (ui._lastScreen !== ui.screen) window.scrollTo(0, 0); else window.scrollTo(0, keepScroll);
   ui._lastScreen = ui.screen;
   const d = document.getElementById('draft');
-  if (d && (ui.creatingTag || ui.creatingPlace || ui.creatingFeel || ui.editTag || ui.editPlace) && document.activeElement !== d) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
+  if (d && (ui.creatingTag || ui.creatingPlace || ui.creatingFeel || ui.editTag || ui.editPlace || (ui.sess && ui.sess.creating)) && document.activeElement !== d) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
   const dc = document.getElementById('decl');
   if (dc && ui.editingDecl && document.activeElement !== dc) { dc.focus(); dc.setSelectionRange(dc.value.length, dc.value.length); }
+  const sh = document.querySelector('.ssheet');
+  if (sh && !sh.contains(document.activeElement)) { const f = sh.querySelector('#draft, .iconbtn'); if (f) f.focus(); }
   if (ui.scrollTo) { const t = document.getElementById(ui.scrollTo); ui.scrollTo = null; if (t) t.scrollIntoView({ block: 'start' }); }
   if (focId) { const f = document.getElementById(focId); if (f && document.activeElement !== f) f.focus({ preventScroll: true }); }
   syncSound();
@@ -1745,7 +1846,7 @@ function go(screen) {
   if (ui.screen === 'noise' && screen !== 'noise' && hasSound()) { Sonido.previewNoise(undefined); ui.noiseDraft = null; ui.noiseLive = false; }
   if ((ui.screen === 'tags' || ui.screen === 'places') && screen !== ui.screen) ui.notice = '';
   if (screen === 'law' && ui.screen !== 'law') ui.lawSide = 'vp';
-  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false, shareMsg: '', remMsg: '', expErr: '', expConfirm: null, adjDraft: null, adjErr: '', adjDec: screen === 'exps' && ui.screen === 'exps' ? ui.adjDec : null, expForm: screen === 'exps' && ui.screen === 'exps' ? ui.expForm : null });
+  Object.assign(ui, { screen, menu: false, confirmUnsync: false, syncError: '', creatingTag: false, creatingPlace: false, creatingFeel: false, editingDecl: false, declDraft: '', showAll: false, confirmQuit: false, confirmClear: false, draft: '', editTag: null, confirmMerge: false, tagError: '', editPlace: null, placeError: '', confirmDelPlace: false, sndPreview: false, shareMsg: '', remMsg: '', expErr: '', expConfirm: null, adjDraft: null, adjErr: '', sess: null, sessUndo: null, sessLim: 60, adjDec: screen === 'exps' && ui.screen === 'exps' ? ui.adjDec : null, expForm: screen === 'exps' && ui.screen === 'exps' ? ui.expForm : null });
   if (screen === 'c1' || screen === 'c2' || screen === 'places') locate(false);
   render();
 }
@@ -1985,7 +2086,7 @@ const A = {
   pickTag: (t) => { saveCfg({ tag: t }); render(); },
   startCreateTag: () => { ui.creatingTag = true; ui.draft = ''; render(); },
   startCreatePlace: () => { ui.creatingPlace = true; ui.draft = ''; render(); },
-  cancelCreate: () => { ui.creatingTag = false; ui.creatingPlace = false; ui.creatingFeel = false; ui.draft = ''; render(); },
+  cancelCreate: () => { ui.creatingTag = false; ui.creatingPlace = false; ui.creatingFeel = false; if (ui.sess) ui.sess.creating = false; ui.draft = ''; render(); },
   toggleAll: () => { ui.showAll = !ui.showAll; render(); },
   saveTag: () => {
     const name = (ui.draft || '').trim();
@@ -2160,7 +2261,40 @@ const A = {
     render();
   },
   dropLaw: (at) => { const st = lawStore(); write(K.laws, { ...st, journal: st.journal.filter((j) => String(j.at) !== String(at)) }); render(); },
-  per: (p) => { ui.per = p; render(); },
+  per: (p) => { ui.per = p; ui.sessLim = 60; render(); },
+  // Cambiar la etiqueta de una sesión ya terminada
+  sessOpen: (i, el) => { const x = hist()[+i]; if (!x) return; ui.sess = { i: +i, step: el && el.dataset.step === 'pick' && !sessLock(x) ? 'pick' : 'info', pick: null, creating: false }; ui.draft = ''; render(); },
+  sessChange: () => { if (!ui.sess || sessLock(hist()[ui.sess.i])) return; ui.sess.step = 'pick'; render(); },
+  sessBack: () => { if (ui.sess) { ui.sess.step = 'info'; ui.sess.creating = false; } render(); },
+  sessPick: (t) => { if (ui.sess && t) ui.sess.pick = t; render(); },
+  sessCreate: () => { if (ui.sess) ui.sess.creating = true; ui.draft = ''; render(); },
+  sessNewTag: () => {
+    const name = (ui.draft || '').trim();
+    if (!name || !ui.sess) return;
+    if (!allTags().includes(name)) saveCfg({ customTags: [...(cfg.customTags || []), name] });
+    Object.assign(ui.sess, { pick: name, creating: false }); ui.draft = ''; render();
+  },
+  sessClose: () => { ui.sess = null; ui.draft = ''; render(); },
+  sessSave: () => {
+    const st = ui.sess, h = hist(), x = st && h[st.i], to = st && st.pick;
+    if (!x || sessLock(x) || !to || to === x.sel.tag) return;
+    const from = x.sel.tag; x.sel.tag = to; write(K.hist, h);
+    const r = read(K.result, null); if (r && r.idx === st.i && r.run) write(K.result, { ...r, run: { ...r.run, sel: { ...r.run.sel, tag: to } } });
+    btCache = null;
+    ui.sessUndo = { i: st.i, start: x.start, from, to }; ui.sess = null; ui.draft = '';
+    render();
+  },
+  sessUndo: () => {
+    const u = ui.sessUndo, h = hist(), x = u && h[u.i];
+    if (x && x.start === u.start && x.sel.tag === u.to) {
+      x.sel.tag = u.from; write(K.hist, h);
+      const r = read(K.result, null); if (r && r.idx === u.i && r.run) write(K.result, { ...r, run: { ...r.run, sel: { ...r.run.sel, tag: u.from } } });
+      btCache = null;
+    }
+    ui.sessUndo = null; render();
+  },
+  sessHideUndo: () => { ui.sessUndo = null; render(); },
+  sessMore: () => { ui.sessLim = (ui.sessLim || 60) + 120; render(); },
   tuneW: () => { const r = AR.tune([...hist()].sort((a, b) => startOf(a) - startOf(b))); ui.tuned = r || 'few'; render(); },
   dropTune: () => { ui.tuned = null; render(); },
   useTune: () => { if (ui.tuned && ui.tuned.w) { saveSettings({ weights: ui.tuned.w }); AR.setWeights(ui.tuned.w); btCache = null; ui.tuned = null; render(); } },
@@ -2233,7 +2367,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'remAlarm') { ui.remMsg = ''; saveCfg({ remAlarm: Number(e.target.value) }); render(); }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.editTag) A.renameTag(); else if (ui.editPlace) A.renamePlace(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
+  if (e.target.id === 'draft' && e.key === 'Enter') { e.preventDefault(); if (ui.sess && ui.sess.creating) A.sessNewTag(); else if (ui.editTag) A.renameTag(); else if (ui.editPlace) A.renamePlace(); else (ui.creatingFeel ? A.saveFeel : ui.creatingTag ? A.saveTag : A.savePlace)(); }
   if (e.target.id === 'decl' && e.key === 'Escape') A.cancelDecl();
   if (e.target.id === 'syncUrl' && e.key === 'Enter') { e.preventDefault(); A.connectSync(); }
   if (e.target.id === 'noisePad') {
@@ -2241,6 +2375,7 @@ document.addEventListener('keydown', (e) => {
     if (d) { e.preventDefault(); const p = noiseDraft(), c = (v) => Math.max(0.08, Math.min(0.92, v)); noiseMove({ x: c(p.x + d[0]), y: c(p.y + d[1]) }, true); }
   }
   if (e.target.id === 'verbDraft' && e.key === 'Enter') { e.preventDefault(); A.renameTag(); }
+  if (e.key === 'Escape' && ui.sess && !(e.target.id === 'draft' && ui.sess.creating)) { A.sessClose(); return; }
   if (e.target.id === 'draft' && e.key === 'Escape') { if (ui.editTag) A.cancelRename(); else if (ui.editPlace) A.cancelPlace(); else A.cancelCreate(); }
 });
 

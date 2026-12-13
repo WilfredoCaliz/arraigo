@@ -79,6 +79,8 @@ Yo → «Datos y copias» → «Importar historial de Forest» y elige el archiv
 
 Yo → «Etiquetas». Toca «Editar» junto a la etiqueta, escribe el nombre correcto y guarda: el cambio se aplica a todas tus sesiones; así, la etiqueta conserva su historial y su pronóstico. Si el nombre nuevo ya existe, la app te avisa cuántas sesiones se van a sumar y te pide confirmar la fusión.
 
+**La etiqueta de una sola sesión:** si al plantar elegiste la etiqueta equivocada, puedes corregir esa sesión sin tocar las demás. Al terminarla, la pantalla de sesión completada o abandonada muestra «Etiqueta: … · Cambiar». Después, en el Bosque toca un árbol (cuando 1 árbol = 1 sesión) o abre «Ver las N sesiones», que lista las sesiones del período de la más reciente a la más antigua. Antes de guardar ves cómo quedan los votos y las sesiones del mes de las dos etiquetas; al guardar, el pronóstico se recalcula, la fila de tu hoja de Google Drive se actualiza (su id sale de la hora de inicio) y un aviso ofrece «Deshacer». No se puede cambiar durante la sesión, ni en las sesiones de un experimento (para no alterar sus resultados) ni en las importadas de Forest, que conservan su etiqueta original. Toda sesión lleva etiqueta: no existe la opción «Sin etiqueta».
+
 **Se lee como:** la app convierte la etiqueta en identidad («Pensando» → «alguien que piensa», «Leyendo la Biblia» → «alguien que lee la Biblia»), con los verbos irregulares y las tildes resueltos. Si una etiqueta no es un gerundio o quieres otra frase, escríbela en «Se lee como: alguien que…»; vacío vuelve a la regla.
 
 ## Lugares

@@ -5,7 +5,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 // Fechas fijas dentro de hoy (desde la medianoche local), para no depender de la hora a la que se corren las pruebas.
 const d0 = new Date(); d0.setHours(0, 0, 0, 0); const now = d0.getTime() + 240 * 60e3;
 const ses = (k, okk) => ({ at: now - k * 60e3, start: now - k * 60e3 - 25 * 60e3, from: 'E', sel: { tag: 'Estudiando', dur: 25, place: 'Biblioteca', placeName: 'Biblioteca', hour: 'Tarde', sp: 'Roble' }, ok: okk, elapsed: 25 * 60e3 });
-const cellsOf = (w) => [...w.document.querySelectorAll('.forest i b')];
+const cellsOf = (w) => [...w.document.querySelectorAll('.forest i b, .forest .tree b')]; // desde v26, con 1 árbol = 1 sesión cada árbol es un botón
 const isDead = (b) => /8C6B4F/i.test(b.getAttribute('style'));
 
 // 1 paso 2 sin especies
