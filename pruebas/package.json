@@ -2,6 +2,6 @@
   "name": "arraigo-pruebas",
   "private": true,
   "description": "Pruebas de Arraigo en un navegador simulado (jsdom). No se publican con la app.",
-  "scripts": { "test": "for f in tanda*.test.js; do node $f || exit 1; done" },
+  "scripts": { "test": "fallas=''; for f in tanda*.test.js; do node $f || fallas=\"$fallas $f\"; done; if [ -n \"$fallas\" ]; then echo \"Tandas con fallas:$fallas\"; exit 1; fi; echo 'Todas las tandas pasan'" },
   "devDependencies": { "jsdom": "^24.0.0" }
 }

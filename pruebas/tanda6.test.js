@@ -28,15 +28,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(an().textContent === '', 'espera un momento antes de hablar');
   await sleep(500);
   const p = pAt(target), txt = an().textContent;
-  ok(txt.startsWith('Pronóstico: ' + p + ' % de éxito') && (p < 60) === /por debajo del umbral de 60 %/.test(txt), `anuncia el nuevo pronóstico (25 → ${target} min) · «${txt}»`);
+  // Desde v25, bajo el 60 % no se dice el porcentaje: «Sesión difícil» (como en la pantalla).
+  const said = (q) => (q >= 60 ? 'Pronóstico: ' + q + ' % de éxito.' : 'Sesión difícil: prepárala antes de plantar.');
+  ok(txt === said(p), `anuncia el nuevo pronóstico (25 → ${target} min, ${p} %) · «${txt}»`);
 
   // 4 si el valor no cambia, no repite
   an().textContent = ''; w.E('render()'); await sleep(500);
   ok(an().textContent === '', 'redibujar sin cambio de pronóstico no repite el aviso');
 
   // 5 cambios seguidos: solo dice el último
-  w.E('saveCfg({dur:25}); render(); saveCfg({dur:' + target + '}); render();'); await sleep(500);
-  ok((an().textContent.match(/Pronóstico/g) || []).length === 1 && an().textContent.includes(p + ' %'), 'cambios seguidos: un solo aviso con el último valor');
+  const heard = [], mo = new w.MutationObserver(() => heard.push(an().textContent));
+  mo.observe(an(), { childList: true, characterData: true, subtree: true });
+  w.E('saveCfg({dur:25}); render(); saveCfg({dur:' + target + '}); render();'); await sleep(500); mo.disconnect();
+  ok(heard.length === 1 && heard[0] === said(p), 'cambios seguidos: un solo aviso con el último valor · ' + JSON.stringify(heard));
 
   // 6 fuera de Configurar sesión no habla del pronóstico
   w.E("go('forest')"); an().textContent = ''; w.E('render()'); await sleep(500);

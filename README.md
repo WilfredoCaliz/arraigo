@@ -110,7 +110,7 @@ Yo → «Datos y copias» → «Google Drive». Pega la URL del receptor (Apps S
 
 ## Pruebas
 
-`pruebas/` comprueba la app en un navegador simulado: `cd pruebas && npm install && npm test`. No forma parte de lo que instala el teléfono.
+`pruebas/` comprueba la app en un navegador simulado: `cd pruebas && npm install && npm test`. Corre todas las tandas, aunque alguna falle, y al final dice cuáles fallaron. No forma parte de lo que instala el teléfono.
 
 ## Actualizar la app
 

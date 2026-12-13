@@ -49,9 +49,10 @@ const banner = (w) => w.document.querySelector('[data-act=geoPlant]') || w.docum
   ok(w.E("places.find(p=>p.name==='Sofá').lat") == null, '(Sofá no tiene ubicación, nunca alerta)'); }
 
 // 4 lugar guardado sin historial: pronóstico con tu etiqueta actual
+// (el texto depende del pronóstico: desde v25, bajo el 60 % dice «Sesión difícil» sin porcentaje; lo que se prueba es la etiqueta)
 { const w = boot({ 'arraigo.hist': [ses('Estudiando', 'Biblioteca', 3)], 'arraigo.places': [...places, { name: 'Casa', lat: 4.6, lng: -74.08 }], 'arraigo.cfg': { tag: 'Leyendo' }, 'arraigo.settings': { seed: true } });
   gpsAt(w, 4.6, -74.08); w.E('render()');
-  ok(/Estás en Casa/.test(w.text()) && !/has sido/.test(w.text()) && /Pronóstico para Leyendo/.test(w.text()), 'sin historial allí: usa tu etiqueta actual · ' + w.E('placeAlertText(placeAlert())')); }
+  ok(/Estás en Casa/.test(w.text()) && !/has sido/.test(w.text()) && /(Pronóstico|Sesión difícil) para Leyendo/.test(w.text()), 'sin historial allí: usa tu etiqueta actual · ' + w.E('placeAlertText(placeAlert())')); }
 
 // 5 con la app abierta vuelve a mirar el GPS y solo redibuja si cambió el lugar
 { let pos = { latitude: 4.0, longitude: -73.0, accuracy: 20 }, renders = 0;
