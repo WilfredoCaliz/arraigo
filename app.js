@@ -1212,7 +1212,8 @@ function restoreBackup(obj) {
    La URL del receptor se guarda solo en este dispositivo; el repositorio no la contiene. */
 var syncTimer = null, syncing = false;
 const syncCfg = () => { const s = read(K.sync, null); return s && s.url ? s : null; };
-const syncId = (h) => (h.src === 'forest' ? 'f' : 'a') + Math.round(startOf(h));
+// Las sesiones del widget conservan su id («w…») para actualizar su propia fila en la hoja en vez de duplicarla.
+const syncId = (h) => (h.src === 'widget' && h.wid ? h.wid : (h.src === 'forest' ? 'f' : 'a') + Math.round(startOf(h)));
 function syncRow(h) {
   return {
     id: syncId(h), start: Math.round(startOf(h)), end: h.at,
@@ -1254,6 +1255,56 @@ async function syncNow(manual) {
     if (ui.screen === 'sync' || ui.menu) render();
   }
 }
+/* ───────── Sesiones del widget de iPhone ─────────
+   El widget escribe en la pestaña «Widget» (buzón sin clave). Al abrir la app, el receptor (con la clave de la URL
+   guardada) devuelve solo las sesiones TERMINADAS, «completada» o «abandonada», recibidas después de la última lectura.
+   Se suman al historial una sola vez (por su id «w…»): entran al Bosque, a los votos y al motor, con el estado de
+   partida reconstruido. Las sesiones en curso no se traen. */
+const WIDGET_ID = /^w\d{13}$/, WIDGET_EVERY = 60000;
+let widgetPulling = false, widgetPulledAt = 0;
+function widgetEntry(r) {
+  const start = Number(r.start), end = Number(r.end), name = String(r.place || '').trim();
+  return {
+    at: end, start, from: null, ok: r.state ? r.state === 'completada' : !!r.ok, elapsed: Math.max(0, end - start), src: 'widget', wid: String(r.id),
+    sel: { tag: String(r.tag || '').trim() || null, dur: Number(r.plan) || Math.max(1, Math.round((end - start) / 60000)), place: placeNames().includes(name) ? name : null, placeName: name || 'Sin ubicación', hour: band(new Date(start)) },
+    ...(r.reason ? { reason: String(r.reason) } : {})
+  };
+}
+// Suma al historial las filas nuevas del widget; devuelve cuántas entraron.
+function mergeWidget(rows) {
+  const current = hist(), have = new Set(current.filter((h) => h.wid).map((h) => h.wid));
+  const fresh = (Array.isArray(rows) ? rows : [])
+    .filter((r) => r && WIDGET_ID.test(String(r.id)) && !have.has(String(r.id)) && (r.state ? ['completada', 'abandonada'].includes(r.state) : true)
+      && Number(r.start) > 0 && Number(r.end) >= Number(r.start))
+    .filter((r, i, a) => a.findIndex((x) => String(x.id) === String(r.id)) === i)
+    .map(widgetEntry);
+  if (!fresh.length) return 0;
+  const merged = recomputeFrom([...current, ...fresh].sort((a, b) => startOf(a) - startOf(b)));
+  write(K.hist, merged);
+  // Si una sesión del widget es la más reciente, la próxima sesión de la app parte de su resultado.
+  const lastE = merged[merged.length - 1], prevLast = read(K.last, null);
+  if (lastE && lastE.src === 'widget' && (!prevLast || lastE.at > prevLast.at)) write(K.last, { state: lastE.ok ? 'E' : 'F', at: lastE.at });
+  fixTag();
+  return fresh.length;
+}
+async function pullWidget(force) {
+  const s = syncCfg();
+  if (!s || widgetPulling || !navigator.onLine || (!force && Date.now() - widgetPulledAt < WIDGET_EVERY)) return 0;
+  widgetPulling = true; widgetPulledAt = Date.now();
+  try {
+    const u = new URL(s.url); u.searchParams.set('leer', 'widget'); u.searchParams.set('desde', String(s.widgetAt || 0));
+    const res = await fetch(u.href, { redirect: 'follow' });
+    let j; try { j = await res.json(); } catch (e) { throw new Error('El receptor no devolvió las sesiones del widget.'); }
+    if (!j || !j.ok || !Array.isArray(j.rows)) throw new Error(j && j.ok === false ? 'La clave de la URL no coincide con la del receptor.' : 'Respuesta inválida del receptor.');
+    const n = mergeWidget(j.rows);
+    write(K.sync, { ...syncCfg(), widgetAt: Math.max(s.widgetAt || 0, Number(j.hasta) || 0), widgetPull: Date.now(), widgetAdded: n, widgetError: null });
+    if (n) { ui.notice = `Sumé <b>${n.toLocaleString('es-CO')}</b> ${n === 1 ? 'sesión del widget' : 'sesiones del widget'} a tu historial.`; render(); }
+    return n;
+  } catch (e) {
+    const c = syncCfg(); if (c) write(K.sync, { ...c, widgetError: e.message || String(e), widgetPull: Date.now() });
+    return 0;
+  } finally { widgetPulling = false; }
+}
 const fmtWhen = (t) => new Date(t).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 function screenSync() {
   const s = syncCfg(), pend = s ? pendingRows().length : 0;
@@ -1267,6 +1318,7 @@ function screenSync() {
       <div class="row" style="gap:8px"><span class="dot" style="background:${s.lastError ? 'var(--ko)' : '#7DDB8B'}"></span><strong style="font-size:15px">${s.lastError ? 'Conectada, con error' : 'Conectada'}</strong></div>
       <div class="muted" style="font-size:13px;line-height:1.45">${status}</div>
       <div class="muted" style="font-size:13px">${pend ? `${pend.toLocaleString('es-CO')} ${pend === 1 ? 'sesión pendiente' : 'sesiones pendientes'} de enviar.` : 'Todo tu historial está en la hoja.'}</div>
+      <div class="muted" style="font-size:13px">${s.widgetError ? `<span style="color:var(--ko)">Widget: ${esc(s.widgetError)}</span>` : s.widgetPull ? `Widget: revisado ${fmtWhen(s.widgetPull)}${s.widgetAdded ? ` · ${s.widgetAdded.toLocaleString('es-CO')} ${s.widgetAdded === 1 ? 'sesión nueva' : 'sesiones nuevas'}` : ''}.` : 'Widget: aún no se ha revisado.'}</div>
       <div class="grid2"><button class="btn" data-act="syncNow" ${syncing ? 'disabled' : ''}>${syncing ? 'Enviando…' : 'Sincronizar ahora'}</button>${ui.confirmUnsync ? `<button class="btn" style="background:var(--ko);color:#2A1F1A" data-act="unsync">Confirmar</button>` : `<button class="btn ghost" data-act="askUnsync">Desconectar</button>`}</div>
       ${ui.confirmUnsync ? '<div class="muted" style="font-size:12px">Al desconectar, Arraigo deja de enviar sesiones. La hoja y tu historial en el teléfono no se borran.</div>' : ''}
     </div>`
@@ -1936,6 +1988,7 @@ document.addEventListener('visibilitychange', () => {
     if (a) { if (!evaluate()) { holdScreen(); render(); } }
     else if (ui.screen === 'c1' || ui.screen === 'c2') { locate(false); render(); }
     scheduleSync(1500);
+    pullWidget();
   }
 });
 window.addEventListener('pagehide', () => { const a = read(K.active, null); if (a && !a.hiddenAt) write(K.active, { ...a, hiddenAt: Date.now() }); });
@@ -1974,11 +2027,16 @@ function forestEntries(text) {
   };
   return raw.map((x) => { const p = planned(x); return { at: x.end, start: x.start, from: null, sel: { tag: x.tag, dur: p.dur, place: null, placeName: 'Sin ubicación', hour: band(new Date(x.start)), sp: x.tree }, ok: x.ok, elapsed: x.end - x.start, src: 'forest', durEst: p.est, note: x.note || undefined }; });
 }
+// Estado de partida reconstruido con la misma regla que startState(): la sesión anterior (E si se completó, F si se
+// abandonó), o R si no hay anterior o terminó hace más de 24 h. Se aplica a las importadas de Forest, a las del widget
+// (que solo conoce sus propias sesiones, así que su valor se corrige con el historial completo) y a cualquier sesión
+// sin estado válido. Las sesiones plantadas en la app conservan el estado que vio el pronóstico al plantarlas.
+const needsFrom = (h) => h.src === 'forest' || h.src === 'widget' || !AR.STATES[h.from];
 function recomputeFrom(list) {
   let prev = null;
   list.forEach((h) => {
     const start = startOf(h);
-    if (h.src === 'forest') h.from = !prev ? 'R' : start - prev.at > 24 * 3600 * 1000 ? 'R' : prev.ok ? 'E' : 'F';
+    if (needsFrom(h)) h.from = !prev ? 'R' : start - prev.at > 24 * 3600 * 1000 ? 'R' : prev.ok ? 'E' : 'F';
     prev = h;
   });
   return list;
@@ -2401,4 +2459,5 @@ document.addEventListener('keydown', (e) => {
   window.addEventListener('online', () => scheduleSync(1000));
   setInterval(watchPlace, 120000);
   scheduleSync(3000);
+  setTimeout(() => pullWidget(true), 2000);
 })();
